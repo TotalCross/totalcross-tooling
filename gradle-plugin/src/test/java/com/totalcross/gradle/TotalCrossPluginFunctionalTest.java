@@ -50,6 +50,11 @@ class TotalCrossPluginFunctionalTest {
         Path output = projectDirectory.resolve("build/totalcross");
         assertTrue(result.getOutput().contains("Deploying TotalCross application Demo"));
         assertTrue(Files.isRegularFile(output.resolve("Demo.tcz")));
+        assertTrue(Files.isRegularFile(output.resolve("install/linux/Demo")));
+        Files.writeString(output.resolve("simulate-library"), "skip native output");
+        var failed = GradleRunner.create().withProjectDir(projectDirectory.toFile())
+                .withPluginClasspath().withArguments("totalcrossPackage", "--rerun-tasks").buildAndFail();
+        assertTrue(failed.getOutput().contains("did not produce current artifacts"));
         assertTrue(Files.readString(output.resolve("all.pkg")).contains(projectDirectory.resolve("asset.txt").toAbsolutePath().toString()));
         assertTrue(Files.readString(output.resolve("deploy.args")).contains("-linux|/n|Demo"));
     }
@@ -295,6 +300,12 @@ class TotalCrossPluginFunctionalTest {
                         for (int i = 0; i < args.length - 1; i++) if (args[i].equals("/n")) name = args[i + 1];
                         Path output = Path.of(args[0]).getParent();
                         Files.writeString(output.resolve(name + ".tcz"), "fake tcz");
+                        if (java.util.Arrays.asList(args).contains("-linux") && !Files.exists(output.resolve("simulate-library"))) {
+                            Path dir = Files.createDirectories(output.resolve("install/linux"));
+                            Files.writeString(dir.resolve(name), "launcher");
+                            Files.writeString(dir.resolve(name + ".tcz"), "application");
+                            Files.writeString(dir.resolve("libtcvm.so"), "runtime");
+                        }
                         Files.writeString(output.resolve("deploy.source"), "%s");
                         Files.writeString(output.resolve("deploy.args"), String.join("|", args));
                     }
