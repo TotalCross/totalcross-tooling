@@ -50,17 +50,32 @@ async function copyRuntimePackage(name, sourceRoot, extensionRoot, copied) {
 }
 
 async function buildCompanion(extensionRoot) {
-    const wrapper = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
-    execFileSync(wrapper, [':tooling-cli:fatJar'], {cwd: TOOLING_ROOT, stdio: 'inherit'});
-    const libraries = path.join(TOOLING_ROOT, 'tooling-cli', 'build', 'libs');
-    const names = await fs.readdir(libraries);
-    const name = names.find((entry) => /^tooling-cli-.+-all\.jar$/.test(entry));
-    if (!name) { throw new Error('Unable to locate the TotalCross tooling companion JAR.'); }
-    const source = path.join(libraries, name);
+    let source = process.env.TOTALCROSS_COMPANION_JAR;
+    if (!source) {
+        const wrapper = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
+        execFileSync(wrapper, ['--max-workers=2', '-PtoolingVersion=0.1.0-beta.1', ':tooling-cli:fatJar'], {cwd: TOOLING_ROOT, stdio: 'inherit'});
+        const libraries = path.join(TOOLING_ROOT, 'tooling-cli', 'build', 'libs');
+        source = path.join(libraries, 'tooling-cli-0.1.0-beta.1-all.jar');
+    }
     const target = path.join(extensionRoot, 'companion', 'totalcross-tooling.jar');
     await copy(source, target);
     const sha256 = crypto.createHash('sha256').update(await fs.readFile(source)).digest('hex');
     await fs.writeFile(path.join(extensionRoot, 'companion', 'totalcross-tooling.sha256'), `${sha256}  totalcross-tooling.jar\n`);
+}
+
+async function pruneDependencyTests(root) {
+    const excluded = new Set(['test', 'tests', '__tests__', 'fixtures']);
+    async function visit(directory) {
+        for (const entry of await fs.readdir(directory, {withFileTypes: true})) {
+            const target = path.join(directory, entry.name);
+            if (entry.isDirectory() && excluded.has(entry.name)) {
+                await fs.rm(target, {recursive: true, force: true});
+            } else if (entry.isDirectory()) {
+                await visit(target);
+            }
+        }
+    }
+    await visit(root);
 }
 
 async function filesBelow(root, relative = '') {
@@ -81,7 +96,7 @@ async function normalizeTimes(root) {
 }
 
 function manifest(extension) {
-    return `<?xml version="1.0" encoding="utf-8"?>\n<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">\n  <Metadata>\n    <Identity Language="en-US" Id="${xml(extension.name)}" Version="${xml(extension.version)}" Publisher="${xml(extension.publisher)}" />\n    <DisplayName>${xml(extension.displayName)}</DisplayName>\n    <Description xml:space="preserve">${xml(extension.description)}</Description>\n    <Categories>${xml((extension.categories || []).join(','))}</Categories>\n    <Properties>\n      <Property Id="Microsoft.VisualStudio.Code.Engine" Value="${xml(extension.engines.vscode)}" />\n      <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value="${xml((extension.extensionDependencies || []).join(','))}" />\n      <Property Id="Microsoft.VisualStudio.Code.ExecutesCode" Value="true" />\n    </Properties>\n    <License>extension/LICENSE.txt</License>\n    <Icon>extension/icon.png</Icon>\n  </Metadata>\n  <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation>\n  <Dependencies/>\n  <Assets>\n    <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />\n    <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/readme.md" Addressable="true" />\n    <Asset Type="Microsoft.VisualStudio.Services.Content.Changelog" Path="extension/changelog.md" Addressable="true" />\n    <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true" />\n    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/icon.png" Addressable="true" />\n  </Assets>\n</PackageManifest>\n`;
+    return `<?xml version="1.0" encoding="utf-8"?>\n<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">\n  <Metadata>\n    <Identity Language="en-US" Id="${xml(extension.name)}" Version="${xml(extension.version)}" Publisher="${xml(extension.publisher)}" />\n    <DisplayName>${xml(extension.displayName)}</DisplayName>\n    <Description xml:space="preserve">${xml(extension.description)}</Description>\n    <Categories>${xml((extension.categories || []).join(','))}</Categories>\n    <Properties>\n      <Property Id="Microsoft.VisualStudio.Code.Engine" Value="${xml(extension.engines.vscode)}" />\n      <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value="${xml((extension.extensionDependencies || []).join(','))}" />\n      <Property Id="Microsoft.VisualStudio.Code.PreRelease" Value="true" />\n      <Property Id="Microsoft.VisualStudio.Code.ExecutesCode" Value="true" />\n    </Properties>\n    <License>extension/LICENSE.txt</License>\n    <Icon>extension/icon.png</Icon>\n  </Metadata>\n  <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation>\n  <Dependencies/>\n  <Assets>\n    <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />\n    <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/readme.md" Addressable="true" />\n    <Asset Type="Microsoft.VisualStudio.Services.Content.Changelog" Path="extension/changelog.md" Addressable="true" />\n    <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true" />\n    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/icon.png" Addressable="true" />\n  </Assets>\n</PackageManifest>\n`;
 }
 
 async function main() {
@@ -101,6 +116,7 @@ async function main() {
         for (const dependency of Object.keys(extension.dependencies || {}).sort()) {
             await copyRuntimePackage(dependency, ROOT, extensionRoot, copied);
         }
+        await pruneDependencyTests(path.join(extensionRoot, 'node_modules'));
         await buildCompanion(extensionRoot);
         await fs.writeFile(path.join(staging, 'extension.vsixmanifest'), manifest(extension));
         await fs.writeFile(path.join(staging, '[Content_Types].xml'), '<?xml version="1.0" encoding="utf-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="json" ContentType="application/json"/><Default Extension="vsixmanifest" ContentType="text/xml"/><Default Extension="png" ContentType="image/png"/></Types>');

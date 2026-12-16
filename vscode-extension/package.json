@@ -2,7 +2,7 @@
 	"name": "vscode-totalcross",
 	"displayName": "TotalCross Extension",
 	"description": "This is TotalCross plugin extension for vs code. ",
-	"version": "0.1.0-beta.1",
+	"version": "0.1.0",
 	"publisher": "TotalCross",
 	"icon": "icon.png",
 	"engines": {
@@ -37,7 +37,9 @@
 		"onCommand:extension.previewSelectMainWindow",
 		"onCommand:extension.previewOpenConfig",
 		"onWebviewPanel:totalcrossPreview",
-		"onCommand:extension.previewDiagnostics"
+		"onCommand:extension.previewDiagnostics",
+		"onCommand:totalcross.previewBuild",
+		"onCommand:totalcross.previewRefresh"
 	],
 	"main": "./out/extension.js",
 	"contributes": {
@@ -97,6 +99,14 @@
 			{
 				"command": "extension.previewDiagnostics",
 				"title": "TotalCross: Show Preview Diagnostics"
+			},
+			{
+				"command": "totalcross.previewBuild",
+				"title": "TotalCross: Build Project for Preview"
+			},
+			{
+				"command": "totalcross.previewRefresh",
+				"title": "TotalCross: Refresh Preview"
 			}
 		],
 		"configuration": {
@@ -144,6 +154,16 @@
 					"type": "number",
 					"default": 500,
 					"description": "Milliseconds between Webview frame refreshes."
+				},
+				"totalcross.livePreview.compilationMode": {
+					"type": "string",
+					"enum": [
+						"auto",
+						"manual",
+						"continuous"
+					],
+					"default": "auto",
+					"description": "Follow IDE output, an existing continuous build, or manual refresh. Preview never starts a compiler on save."
 				}
 			}
 		}
@@ -184,8 +204,5 @@
 			"diff": "8.0.3",
 			"serialize-javascript": "7.0.5"
 		}
-	},
-	"extensionDependencies": [
-		"vscjava.vscode-java-pack"
-	]
+	}
 }
