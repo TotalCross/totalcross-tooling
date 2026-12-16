@@ -38,7 +38,7 @@ export async function checkOutput(model: IdeModel, name: string): Promise<void> 
 }
 
 /** Watch unsolicited output and briefly sample only saved types, even under watcher exclusions. */
-export function observeOutputs(model: IdeModel, changed: () => void, report: (message: string) => void,
+export function observeOutputs(model: IdeModel, changed: (replaceRuntime: boolean) => void, report: (message: string) => void,
                                selected: () => string | undefined, invalidate: () => void): vscode.Disposable {
     const subscriptions: vscode.Disposable[] = [];
     const pending = new Map<string, number>();
@@ -104,7 +104,8 @@ export function observeOutputs(model: IdeModel, changed: () => void, report: (me
             }
             if (disposed || epoch !== ticket) return;
             for (const [file, value] of fingerprints) seen.set(file, value);
-            pending.clear(); changes.clear(); changed(); return;
+            const replaceRuntime = fingerprints.some(([file]) => archives.has(file));
+            pending.clear(); changes.clear(); changed(replaceRuntime); return;
         }
         if (!disposed && epoch === ticket) {
             pending.clear(); changes.clear();
@@ -123,6 +124,16 @@ export function observeOutputs(model: IdeModel, changed: () => void, report: (me
         pending.set(name, Date.now());
         schedule();
     }));
+    // The session loader owns JARs. A new application loader alone would
+    // continue to resolve the old classes after a library is rebuilt.
+    const archives = new Set([...model.classpath, ...model.modulepath].filter(file => file.endsWith('.jar')));
+    const jars = vscode.workspace.createFileSystemWatcher('**/*.jar');
+    const archiveChanged = (uri: vscode.Uri) => {
+        if (!archives.has(uri.fsPath)) return;
+        changes.add(uri.fsPath);
+        schedule();
+    };
+    subscriptions.push(jars, jars.onDidCreate(archiveChanged), jars.onDidChange(archiveChanged), jars.onDidDelete(archiveChanged));
     for (const root of roots) {
         const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(root), '**/*'));
         const event = (uri: vscode.Uri) => {

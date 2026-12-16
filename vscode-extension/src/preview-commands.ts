@@ -99,7 +99,10 @@ class Session {
         this.target ||= component(active) || main;
         this.observer?.dispose();
         if (this.mode !== 'manual') {
-            this.observer = observeOutputs(model, () => { if (!this.building) void this.refresh(); },
+            this.observer = observeOutputs(model, replaceRuntime => {
+                if (replaceRuntime) this.refreshModel = true;
+                if (!this.building) void this.refresh();
+            },
                 text => this.note(text), () => this.target, () => {
                     this.view.begin(++this.revision, this.folder.uri.toString(), this.target);
                     this.note('Waiting for compiled output…');
