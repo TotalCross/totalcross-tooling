@@ -18,6 +18,12 @@ public final class PreviewWorkerSession implements AutoCloseable {
   private long frameCount;
   private volatile long activeRequestId;
   private boolean largeFrames;
+  private Thread controlThread;
+  private record Visual(long revision, FrameData frame) { }
+  private final java.util.concurrent.ArrayBlockingQueue<Visual> visuals =
+      new java.util.concurrent.ArrayBlockingQueue<>(1);
+  private volatile boolean transitioning;
+  private volatile boolean closed;
   private final ProtocolCodec.FrameWriter frameWriter = new ProtocolCodec.FrameWriter();
 
   public PreviewWorkerSession(Socket socket, String token, WorkerRuntime runtime) throws IOException {
@@ -32,6 +38,10 @@ public final class PreviewWorkerSession implements AutoCloseable {
     ProtocolMessage hello = SessionAuthenticator.authenticate(input, token);
     largeFrames = ProtocolCodec.LARGE_FRAMES.equals(text(hello));
     send(MessageType.READY, 0, "authenticated".getBytes(StandardCharsets.UTF_8));
+    controlThread = Thread.currentThread();
+    Thread sender = new Thread(this::streamFrames, "totalcross-preview-frames");
+    sender.setDaemon(true);
+    sender.start();
     try {
       ProtocolMessage message;
       while ((message = ProtocolCodec.read(input, largeFrames)) != null) {
@@ -39,6 +49,8 @@ public final class PreviewWorkerSession implements AutoCloseable {
         if (message.type() == MessageType.STOP) break;
       }
     } finally {
+      closed = true;
+      sender.interrupt();
       runtime.close();
       send(MessageType.CLOSED, 0, new byte[0]);
     }
@@ -49,7 +61,7 @@ public final class PreviewWorkerSession implements AutoCloseable {
       switch (message.type()) {
         case START -> {
           String[] values = text(message).split("\\n", -1);
-          activeRequestId = message.requestId();
+          beginGeneration(message);
           send(MessageType.READY, message.requestId(), new byte[0]);
           runtime.start(values[0], java.util.Arrays.copyOfRange(values, 1, values.length), this::sendFrame);
         }
@@ -68,7 +80,7 @@ public final class PreviewWorkerSession implements AutoCloseable {
         }
         case SHOW -> {
           long previousFrames = frameCount();
-          activeRequestId = message.requestId();
+          beginGeneration(message);
           runtime.show(text(message));
           awaitFrameAfter(previousFrames, "selected component");
           send(MessageType.SHOW_READY, message.requestId(), new byte[0]);
@@ -76,6 +88,7 @@ public final class PreviewWorkerSession implements AutoCloseable {
         case RELOAD -> {
           String value = text(message);
           long previousFrames = frameCount();
+          beginGeneration(message);
           runtime.close();
           String[] values = value.split("\\n", -1);
           runtime.start(values[0], java.util.Arrays.copyOfRange(values, 1, values.length), this::sendFrame);
@@ -85,15 +98,52 @@ public final class PreviewWorkerSession implements AutoCloseable {
         case STOP -> { }
         default -> throw new ProtocolException("unsupported worker command: " + message.type());
       }
+      transitioning = false;
     } catch (Throwable e) {
       String detail = e.getMessage() == null ? e.getClass().getName() : e.getMessage();
       send(MessageType.ERROR, message.requestId(), detail.getBytes(StandardCharsets.UTF_8));
+      // Keep the incumbent session available after a rejected selection.
+      if (message.type() == MessageType.SHOW && e instanceof RuntimeException) return;
       if (e instanceof Error error) throw error;
       throw new IOException("preview worker command failed", e);
     }
   }
 
+  private void beginGeneration(ProtocolMessage message) {
+    transitioning = true;
+    visuals.clear();
+    activeRequestId = message.requestId();
+  }
+
+  // Never perform socket IO on the SDK event loop. Command frames are reliable
+  // and written before the corresponding acknowledgement. Animations coalesce.
+  private void streamFrames() {
+    try {
+      while (!closed) {
+        Visual visual = visuals.take();
+        synchronized (output) {
+          if (closed || transitioning || visual.revision() != activeRequestId) continue;
+          frameWriter.write(output, largeFrames ? visual.revision() : 0, token, visual.frame(), largeFrames);
+        }
+      }
+    } catch (InterruptedException stopped) {
+      Thread.currentThread().interrupt();
+    } catch (IOException failure) {
+      try { socket.close(); } catch (IOException ignored) { }
+    }
+  }
+
   private void sendFrame(FrameData frame) {
+    if (Thread.currentThread() != controlThread) {
+      long revision = activeRequestId;
+      if (closed || transitioning) return;
+      Visual visual = new Visual(revision, frame);
+      if (!visuals.offer(visual)) {
+        visuals.poll();
+        visuals.offer(visual);
+      }
+      return;
+    }
     try {
       synchronized (output) { frameWriter.write(output, largeFrames ? activeRequestId : 0, token, frame, largeFrames); }
       synchronized (frameMonitor) {

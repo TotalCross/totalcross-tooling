@@ -28,6 +28,7 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
   private WorkerRuntime.FrameSink frameSink;
   private final Object fenceMonitor = new Object();
   private boolean collectingFenceFrame;
+  private boolean streaming;
   private Thread fenceThread;
   private FrameData fencedFrame;
 
@@ -50,7 +51,7 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
       Object frameSink = Proxy.newProxyInstance(applicationLoader, new Class<?>[] { sinkType },
           (proxy, method, values) -> {
             if (method.getName().equals("present")) {
-              captureFrame(toFrame(values[0]));
+              captureFrame(values[0]);
             }
             return null;
           });
@@ -65,9 +66,10 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
     }
   }
 
-  private void captureFrame(FrameData frame) {
+  private void captureFrame(Object snapshot) throws ReflectiveOperationException {
     synchronized (fenceMonitor) {
-      if (collectingFenceFrame && Thread.currentThread() == fenceThread) fencedFrame = frame;
+      if (collectingFenceFrame && Thread.currentThread() == fenceThread) fencedFrame = toFrame(snapshot);
+      else if (streaming) frameSink.accept(toFrame(snapshot));
     }
   }
 
@@ -114,6 +116,7 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
 
   public void show(String className) {
     if (session == null) throw new IllegalStateException("preview session has not started");
+    synchronized (fenceMonitor) { streaming = false; }
     if (publicShow != null) {
       try {
         publicShow.invoke(session, className);
@@ -225,6 +228,7 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
     synchronized (fenceMonitor) { frame = fencedFrame; fencedFrame = null; }
     if (frame == null) throw new IllegalStateException("SDK render fence produced no frame");
     frameSink.accept(frame);
+    synchronized (fenceMonitor) { streaming = true; }
   }
 
   private static Field findField(Class<?> type, String name) throws NoSuchFieldException {
@@ -251,6 +255,7 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
   }
 
   public void close() {
+    synchronized (fenceMonitor) { streaming = false; }
     invoke("close", new Class<?>[0]);
     session = launcher = screen = eventLoop = null;
     publicShow = showContainer = showControl = invokeLoop = repaint = updateScreen = null;
