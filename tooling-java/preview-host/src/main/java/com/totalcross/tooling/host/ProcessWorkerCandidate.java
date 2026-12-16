@@ -18,7 +18,7 @@ public final class ProcessWorkerCandidate implements PreviewReloadCoordinator.Ca
   private final String mainClass;
   private final String selectedClass;
   private final String[] arguments;
-  private final BlockingQueue<FrameData> frames = new LinkedBlockingQueue<>();
+  private final BlockingQueue<FrameData> frames = new ArrayBlockingQueue<>(2);
   private final CompletableFuture<FrameData> firstFrame = new CompletableFuture<>();
   private final Object showMonitor = new Object();
   private CompletableFuture<Void> pendingShow;
@@ -119,14 +119,14 @@ public final class ProcessWorkerCandidate implements PreviewReloadCoordinator.Ca
       while ((message = host.session().receive()) != null) {
         if (message.type() == MessageType.FRAME) {
           FrameData frame = FrameData.decode(message.payload());
-          frames.offer(frame);
+          offerLatest(frame);
           firstFrame.complete(frame);
         } else if (message.type() == MessageType.SHOW_READY) {
           FrameData latest = null;
           FrameData queued;
           while ((queued = frames.poll()) != null) latest = queued;
           if (latest == null) throw new IOException("worker acknowledged selection without a frame");
-          frames.offer(latest);
+          offerLatest(latest);
           CompletableFuture<Void> ready;
           synchronized (showMonitor) { ready = pendingShow; }
           if (ready != null) ready.complete(null);
@@ -148,6 +148,13 @@ public final class ProcessWorkerCandidate implements PreviewReloadCoordinator.Ca
       synchronized (showMonitor) {
         if (pendingShow != null) pendingShow.completeExceptionally(problem);
       }
+    }
+  }
+
+  private void offerLatest(FrameData frame) {
+    if (!frames.offer(frame)) {
+      frames.poll();
+      frames.offer(frame);
     }
   }
 }

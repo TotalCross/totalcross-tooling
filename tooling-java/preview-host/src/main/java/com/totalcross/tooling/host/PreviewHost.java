@@ -13,6 +13,7 @@ public final class PreviewHost implements AutoCloseable {
   private final PreviewHostSession session;
   private Process worker;
   private final StringBuilder workerOutput = new StringBuilder();
+  private static final int MAX_DIAGNOSTICS = 64 * 1024;
 
   public PreviewHost() throws IOException { session = new PreviewHostSession(); }
   public PreviewHostSession session() { return session; }
@@ -103,7 +104,12 @@ public final class PreviewHost implements AutoCloseable {
       byte[] buffer = new byte[1024];
       int count;
       while ((count = stream.read(buffer)) >= 0) {
-        synchronized (workerOutput) { workerOutput.append(new String(buffer, 0, count, StandardCharsets.UTF_8)); }
+        synchronized (workerOutput) {
+          workerOutput.append(new String(buffer, 0, count, StandardCharsets.UTF_8));
+          if (workerOutput.length() > MAX_DIAGNOSTICS) {
+            workerOutput.delete(0, workerOutput.length() - MAX_DIAGNOSTICS);
+          }
+        }
       }
     } catch (IOException ignored) {
       // The worker may be terminated while its diagnostics stream is being drained.

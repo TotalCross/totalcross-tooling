@@ -29,8 +29,8 @@ public final class PreviewHostSession implements AutoCloseable {
     socket = server.accept();
     input = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
     output = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
-    send(MessageType.HELLO, 0, new byte[0]);
-    ProtocolMessage ready = ProtocolCodec.read(input);
+    send(MessageType.HELLO, 0, ProtocolCodec.LARGE_FRAMES.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    ProtocolMessage ready = ProtocolCodec.read(input, true);
     if (ready == null || ready.type() != MessageType.READY) throw new com.totalcross.tooling.protocol.ProtocolException("worker did not become ready");
   }
 
@@ -41,7 +41,7 @@ public final class PreviewHostSession implements AutoCloseable {
 
   public ProtocolMessage receive() throws IOException {
     if (input == null) throw new IllegalStateException("worker is not connected");
-    return ProtocolCodec.read(input);
+    return ProtocolCodec.read(input, true);
   }
 
   public void stop() throws IOException { send(MessageType.STOP, 0, new byte[0]); }
