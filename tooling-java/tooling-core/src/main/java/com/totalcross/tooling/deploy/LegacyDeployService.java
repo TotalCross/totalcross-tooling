@@ -7,9 +7,13 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.LinkOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -35,7 +39,7 @@ public final class LegacyDeployService implements DeployService {
     @Override
     public DeployResult deploy(DeployRequest request) {
         List<DeployDiagnostic> diagnostics = new ArrayList<>();
-        List<Path> before = files(request.outputDirectory());
+        Map<Path, String> before = snapshot(request.outputDirectory());
         try {
             ProcessBuilder builder = new ProcessBuilder(command(request));
             builder.directory(request.sdkInstallation().toFile());
@@ -70,6 +74,16 @@ public final class LegacyDeployService implements DeployService {
             addOutput(diagnostics, output, truncated.get());
             int code = finished ? process.exitValue() : 1;
             if (finished && code != 0) diagnostics.add(error("Deployment exited with code " + code));
+            if (finished && code == 0) {
+                List<Path> missing = requiredArtifacts(request).stream()
+                        .filter(path -> !changedSince(path, before) && !sameRuntime(path, request)).toList();
+                if (!missing.isEmpty()) {
+                    diagnostics.add(error("Deployment exited successfully but did not produce current artifacts: "
+                            + String.join(", ", missing.stream().map(Path::toString).toList())
+                            + ". Check that the input JAR contains a MainWindow class whose name matches the JAR filename."));
+                    code = 1;
+                }
+            }
             return result(code, before, request, diagnostics);
         } catch (Exception failure) {
             diagnostics.add(error(failure.getMessage() == null ? failure.toString() : failure.getMessage()));
@@ -153,11 +167,77 @@ public final class LegacyDeployService implements DeployService {
         return new DeployDiagnostic(DeployDiagnostic.Severity.ERROR, message);
     }
 
-    private static DeployResult result(int code, List<Path> before, DeployRequest request,
+    private static DeployResult result(int code, Map<Path, String> before, DeployRequest request,
                                        List<DeployDiagnostic> diagnostics) {
-        List<Path> after = files(request.outputDirectory());
-        after.removeAll(before);
+        List<Path> after = files(request.outputDirectory()).stream()
+                .filter(path -> changedSince(path, before)).toList();
         return new DeployResult(code, after, diagnostics);
+    }
+
+    private static List<Path> requiredArtifacts(DeployRequest request) {
+        String name = request.inputArtifact().getFileName().toString().replaceFirst("(?i)\\.jar$", "");
+        List<String> options = request.legacyOptions();
+        for (int i = 0; i + 1 < options.size(); i++) {
+            if (options.get(i).equalsIgnoreCase("/n")) name = options.get(++i).replaceFirst("(?i)\\.tcz$", "");
+        }
+        Path output = request.outputDirectory();
+        if (request.library() || request.platforms().isEmpty()) return List.of(output.resolve(name + ".tcz"));
+        List<Path> required = new ArrayList<>();
+        Path install = output.resolve("install");
+        for (DeployPlatform platform : request.platforms()) {
+            switch (platform) {
+                case WIN32 -> desktop(required, install.resolve("win32"), name, ".exe", "tcvm.dll");
+                case LINUX -> desktop(required, install.resolve("linux"), name, "", "libtcvm.so");
+                case LINUX_ARM -> {
+                    desktop(required, install.resolve("linux_arm"), name, "", "libtcvm.so");
+                    desktop(required, install.resolve("linux_arm64"), name, "", "libtcvm.so");
+                }
+                case MACOS -> desktop(required, install.resolve("macos"), name, "", "libtcvm.dylib");
+                case ANDROID -> {
+                    required.add(install.resolve("android").resolve(name + ".aab"));
+                    required.add(install.resolve("android").resolve(name + ".apk"));
+                }
+                case IOS -> required.add(install.resolve("ios").resolve(name + ".ipa"));
+            }
+        }
+        return required;
+    }
+
+    private static void desktop(List<Path> files, Path dir, String name, String suffix, String vm) {
+        files.add(dir.resolve(name + suffix));
+        files.add(dir.resolve(name + ".tcz"));
+        files.add(dir.resolve(vm));
+    }
+
+    // SDK 7.3.0 preserves the distribution timestamp when copying the VM.
+    // Only that fixed runtime can be reused, never the application or its TCZ.
+    private static boolean sameRuntime(Path path, DeployRequest request) {
+        String file = path.getFileName().toString();
+        if (!List.of("libtcvm.so", "libtcvm.dylib", "tcvm.dll").contains(file)) return false;
+        Path source = request.sdkInstallation().resolve("dist/vm").resolve(path.getParent().getFileName()).resolve(file);
+        try {
+            return fingerprint(path) != null && Files.mismatch(path, source) == -1;
+        } catch (IOException unavailable) { return false; }
+    }
+
+    private static Map<Path, String> snapshot(Path root) {
+        Map<Path, String> result = new HashMap<>();
+        for (Path path : files(root)) result.put(path, fingerprint(path));
+        return result;
+    }
+
+    private static boolean changedSince(Path path, Map<Path, String> before) {
+        Path absolute = path.toAbsolutePath();
+        String current = fingerprint(absolute);
+        return current != null && !current.equals(before.get(absolute));
+    }
+
+    private static String fingerprint(Path path) {
+        try {
+            var attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attributes.isRegularFile() || attributes.size() == 0) return null;
+            return attributes.fileKey() + ":" + attributes.size() + ":" + attributes.lastModifiedTime().toInstant();
+        } catch (IOException ignored) { return null; }
     }
 
     private static List<Path> files(Path root) {

@@ -15,10 +15,73 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LegacyDeployServiceTest {
+    @Test
+    void rejectsZeroExitWhenNativeOutputsAreMissingOrStale() throws Exception {
+        Path root = Files.createTempDirectory("legacy-deploy-stale-test");
+        Path output = Files.createDirectories(root.resolve("output/install/linux"));
+        Files.writeString(output.resolve("app"), "old executable");
+        Files.writeString(output.resolve("libtcvm.so"), "old vm");
+        Path sdk = Files.createDirectories(root.resolve("sdk"));
+        Path input = Files.writeString(root.resolve("app.jar"), "input");
+        Path fake = fakeDeployJar(root);
+        Path java = Path.of(System.getProperty("java.home"));
+        DeployRequest request = new DeployRequest(input, root.resolve("output"), sdk, java,
+                List.of(DeployPlatform.LINUX), false, DeployLogLevel.NORMAL,
+                List.of("/skipNative", "/probe", root.resolve("output/probe.properties").toString()));
+        DeployResult result = new LegacyDeployService(new DeployToolchain(List.of(fake))).deploy(request);
+        assertFalse(result.succeeded());
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("current artifacts")));
+        assertFalse(result.outputs().stream().anyMatch(path -> path.startsWith(output)));
+    }
+
+    @Test
+    void permitsExplicitTczOnlyDeployWithoutNativePlatform() throws Exception {
+        Path root = Files.createTempDirectory("legacy-deploy-tcz-only-test");
+        Path sdk = Files.createDirectories(root.resolve("sdk"));
+        Path output = Files.createDirectories(root.resolve("output"));
+        Path input = Files.writeString(root.resolve("app.jar"), "input");
+        Path fake = fakeDeployJar(root);
+        DeployRequest request = new DeployRequest(input, output, sdk, Path.of(System.getProperty("java.home")),
+                List.of(), false, DeployLogLevel.NORMAL,
+                List.of("/skipNative", "/probe", output.resolve("probe.properties").toString()));
+        DeployResult result = new LegacyDeployService(new DeployToolchain(List.of(fake))).deploy(request);
+        assertTrue(result.succeeded(), () -> result.diagnostics().toString());
+    }
+
+    @Test
+    void validatesTheConfiguredApplicationNameInsteadOfTheVersionedJar() throws Exception {
+        Path root = Files.createTempDirectory("legacy-deploy-alias");
+        Path output = Files.createDirectories(root.resolve("output"));
+        Path input = Files.writeString(root.resolve("app-1.0.jar"), "input");
+        DeployRequest request = new DeployRequest(input, output, root, Path.of(System.getProperty("java.home")),
+                List.of(DeployPlatform.LINUX), false, DeployLogLevel.NORMAL,
+                List.of("/n", "Demo", "/probe", output.resolve("probe.properties").toString()));
+        DeployResult result = new LegacyDeployService(new DeployToolchain(List.of(fakeDeployJar(root)))).deploy(request);
+        assertTrue(result.succeeded(), () -> result.diagnostics().toString());
+        assertTrue(result.outputs().contains(output.resolve("install/linux/Demo.tcz").toAbsolutePath()));
+    }
+
+    @Test
+    void rejectsPartialOutputForMultiplePlatforms() throws Exception {
+        Path root = Files.createTempDirectory("legacy-deploy-partial-test");
+        Path sdk = Files.createDirectories(root.resolve("sdk"));
+        Path output = Files.createDirectories(root.resolve("output"));
+        Path input = Files.writeString(root.resolve("app.jar"), "input");
+        Path fake = fakeDeployJar(root);
+        DeployRequest request = new DeployRequest(input, output, sdk, Path.of(System.getProperty("java.home")),
+                List.of(DeployPlatform.LINUX, DeployPlatform.WIN32), false, DeployLogLevel.NORMAL,
+                List.of("/linuxOnly", "/probe", output.resolve("probe.properties").toString()));
+        DeployResult result = new LegacyDeployService(new DeployToolchain(List.of(fake))).deploy(request);
+        assertFalse(result.succeeded());
+        assertTrue(result.outputs().stream().anyMatch(path -> path.endsWith("install/linux/app")));
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains(Path.of("install", "win32", "app.exe").toString())));
+    }
+
     @Test
     void runsDeployInHeadlessChildJvmAndWaitsForItsResult() throws Exception {
         Path root = Files.createTempDirectory("legacy-deploy-subprocess-test");
@@ -26,6 +89,7 @@ class LegacyDeployServiceTest {
         Path output = Files.createDirectories(root.resolve("output"));
         Path input = Files.writeString(root.resolve("application.jar"), "input");
         Path probe = output.resolve("deploy-probe.properties");
+        Files.createDirectories(output.resolve("install/android"));
         Path deployJar = fakeDeployJar(root);
         Path protoc = Files.writeString(root.resolve("protoc"), "tool");
         Path bundletool = Files.writeString(root.resolve("bundletool.jar"), "tool");
@@ -37,6 +101,7 @@ class LegacyDeployServiceTest {
 
         assertTrue(result.succeeded(), () -> result.diagnostics().toString());
         assertTrue(result.outputs().contains(probe.toAbsolutePath()));
+        assertTrue(result.outputs().contains(output.resolve("install/android/application.apk").toAbsolutePath()));
         assertTrue(result.diagnostics().stream().anyMatch(diagnostic -> diagnostic.message().contains("fake deploy output")));
 
         Properties values = new Properties();
@@ -72,6 +137,28 @@ class LegacyDeployServiceTest {
                 public final class Deploy {
                     public static void main(String[] args) throws Exception {
                         Path probe = Path.of(args[args.length - 1]);
+                        Path app = Path.of(args[0]);
+                        Path outputDir = probe.getParent();
+                        String name = app.getFileName().toString().replaceFirst("(?i)\\\\.jar$", "");
+                        java.util.List<String> arguments = java.util.Arrays.asList(args);
+                        if (arguments.contains("/n")) name = arguments.get(arguments.indexOf("/n") + 1);
+                        write(outputDir.resolve(name + ".tcz"));
+                        if (!arguments.contains("/skipNative")) {
+                            if (arguments.contains("-android")) {
+                                write(outputDir.resolve("install/android/" + name + ".apk"));
+                                write(outputDir.resolve("install/android/" + name + ".aab"));
+                            }
+                            if (arguments.contains("-linux") || arguments.contains("/linuxOnly")) {
+                                write(outputDir.resolve("install/linux/" + name));
+                                write(outputDir.resolve("install/linux/" + name + ".tcz"));
+                                write(outputDir.resolve("install/linux/libtcvm.so"));
+                            }
+                            if (arguments.contains("-win32") && !arguments.contains("/linuxOnly")) {
+                                write(outputDir.resolve("install/win32/" + name + ".exe"));
+                                write(outputDir.resolve("install/win32/" + name + ".tcz"));
+                                write(outputDir.resolve("install/win32/tcvm.dll"));
+                            }
+                        }
                         Properties values = new Properties();
                         values.setProperty("pid", Long.toString(ProcessHandle.current().pid()));
                         values.setProperty("parentPid", Long.toString(ProcessHandle.current().parent().orElseThrow().pid()));
@@ -86,6 +173,10 @@ class LegacyDeployServiceTest {
                             values.store(output, null);
                         }
                         System.out.print("fake deploy output");
+                    }
+                    private static void write(Path path) throws Exception {
+                        Files.createDirectories(path.getParent());
+                        Files.writeString(path, "generated");
                     }
                 }
                 """.formatted(DeployToolchain.PROTOC_PROPERTY, DeployToolchain.PROTOC_PROPERTY,
