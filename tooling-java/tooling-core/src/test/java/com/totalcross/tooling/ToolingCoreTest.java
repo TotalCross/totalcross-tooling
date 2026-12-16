@@ -149,6 +149,76 @@ class ToolingCoreTest {
         assertEquals("-linux", DeployPlatform.LINUX.argument());
     }
 
+    @Test
+    void legacyDeployUsesChildExitCodeAndBoundsCapturedOutput() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(System.getProperty("os.name").startsWith("Windows"));
+        Path root = Files.createTempDirectory("deploy-child-test");
+        Path bin = Files.createDirectories(root.resolve("jdk/bin"));
+        Path java = bin.resolve("java");
+        Files.writeString(java, "#!/bin/sh\nprintf '%02000000d' 0\nexit 7\n");
+        java.toFile().setExecutable(true);
+        Path artifact = Files.createFile(root.resolve("deploy.jar"));
+        DeployRequest request = new DeployRequest(root.resolve("app.jar"), root.resolve("out"), root,
+                root.resolve("jdk"), List.of(DeployPlatform.LINUX), false,
+                DeployLogLevel.NORMAL, List.of());
+        DeployResult result = new LegacyDeployService(new DeployToolchain(List.of(artifact)), Duration.ofSeconds(5))
+                .deploy(request);
+        assertFalse(result.succeeded());
+        assertEquals(7, result.exitCode());
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().length() <= 1024 * 1024));
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("code 7")));
+    }
+
+    @Test
+    void legacyDeployTimesOutAndReportsFailure() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(System.getProperty("os.name").startsWith("Windows"));
+        Path root = Files.createTempDirectory("deploy-timeout-test");
+        Path bin = Files.createDirectories(root.resolve("jdk/bin"));
+        Path java = bin.resolve("java");
+        Files.writeString(java, "#!/bin/sh\nsleep 30\n");
+        java.toFile().setExecutable(true);
+        Path artifact = Files.createFile(root.resolve("deploy.jar"));
+        DeployRequest request = new DeployRequest(root.resolve("app.jar"), root.resolve("out"), root,
+                root.resolve("jdk"), List.of(DeployPlatform.LINUX), false,
+                DeployLogLevel.NORMAL, List.of());
+        DeployResult result = new LegacyDeployService(new DeployToolchain(List.of(artifact)), Duration.ofMillis(100))
+                .deploy(request);
+        assertFalse(result.succeeded());
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("timed out")));
+    }
+
+    @Test
+    void legacyDeployInterruptionStopsChildAndDescendant() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(System.getProperty("os.name").startsWith("Windows"));
+        Path root = Files.createTempDirectory("deploy-interrupt-test");
+        Path bin = Files.createDirectories(root.resolve("jdk/bin"));
+        Path pidFile = root.resolve("child.pid");
+        Path java = bin.resolve("java");
+        Files.writeString(java, "#!/bin/sh\nsleep 30 &\necho $! > '" + pidFile + "'\nwait\n");
+        java.toFile().setExecutable(true);
+        Path artifact = Files.createFile(root.resolve("deploy.jar"));
+        DeployRequest request = new DeployRequest(root.resolve("app.jar"), root.resolve("out"), root,
+                root.resolve("jdk"), List.of(DeployPlatform.LINUX), false,
+                DeployLogLevel.NORMAL, List.of());
+        java.util.concurrent.atomic.AtomicReference<DeployResult> result = new java.util.concurrent.atomic.AtomicReference<>();
+        Thread caller = new Thread(() -> result.set(new LegacyDeployService(
+                new DeployToolchain(List.of(artifact)), Duration.ofSeconds(30)).deploy(request)));
+        caller.start();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!Files.exists(pidFile) && System.nanoTime() < deadline) Thread.sleep(10);
+        assertTrue(Files.exists(pidFile), "fake deployment child did not start");
+        long descendantPid = Long.parseLong(Files.readString(pidFile).trim());
+        caller.interrupt();
+        caller.join(5000);
+        assertFalse(caller.isAlive(), "interrupted deployment did not return");
+        assertNotNull(result.get());
+        assertFalse(result.get().succeeded());
+        assertTrue(result.get().diagnostics().stream().anyMatch(d -> d.message().contains("interrupted")));
+        Thread.sleep(250);
+        assertFalse(ProcessHandle.of(descendantPid).map(ProcessHandle::isAlive).orElse(false),
+                "deployment descendant survived interruption");
+    }
+
     private static void zip(Path path, String entry, String content) throws IOException {
         try (ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(path))) {
             output.putNextEntry(new ZipEntry(entry));

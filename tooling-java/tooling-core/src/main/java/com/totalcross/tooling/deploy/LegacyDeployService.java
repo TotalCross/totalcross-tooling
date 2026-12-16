@@ -4,138 +4,142 @@
 package com.totalcross.tooling.deploy;
 
 import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.lang.reflect.InvocationTargetException;
-import java.net.URLClassLoader;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.TimeUnit;
 
-/** Calls tc.Deploy in a disposable classloader while keeping legacy static state isolated. */
+/** Runs legacy deployment in a disposable JVM. */
 public final class LegacyDeployService implements DeployService {
-    private static final Object INVOCATION_LOCK = new Object();
+    private static final int OUTPUT_LIMIT = 1024 * 1024;
+    private static final Duration DEFAULT_TIMEOUT = Duration.ofMinutes(10);
     private final DeployToolchain toolchain;
+    private final Duration timeout;
 
     public LegacyDeployService(DeployToolchain toolchain) {
+        this(toolchain, DEFAULT_TIMEOUT);
+    }
+
+    public LegacyDeployService(DeployToolchain toolchain, Duration timeout) {
         this.toolchain = toolchain;
+        this.timeout = timeout;
     }
 
     @Override
     public DeployResult deploy(DeployRequest request) {
         List<DeployDiagnostic> diagnostics = new ArrayList<>();
         List<Path> before = files(request.outputDirectory());
-        List<String> arguments = arguments(request);
-        ByteArrayOutputStream captured = new ByteArrayOutputStream();
-        synchronized (INVOCATION_LOCK) {
-            String previousProtoc = System.getProperty(DeployToolchain.PROTOC_PROPERTY);
-            String previousBundletool = System.getProperty(DeployToolchain.BUNDLETOOL_PROPERTY);
-            String previousUserDir = System.getProperty("user.dir");
-            try (URLClassLoader loader = new URLClassLoader(urls(), null)) {
-                configureAndroidTools(request, diagnostics);
-                Class<?> deploy = Class.forName("tc.Deploy", true, loader);
-                PrintStream previousErr = System.err;
-                PrintStream previousOut = System.out;
-                try (PrintStream output = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
-                    System.setProperty("user.dir", request.sdkInstallation().toAbsolutePath().toString());
-                    System.setOut(output);
-                    System.setErr(output);
-                    String[] deployArguments = arguments.toArray(String[]::new);
-                    AtomicReference<Throwable> invocationFailure = new AtomicReference<>();
-                    Thread invocation = new Thread(() -> {
-                        try {
-                            try {
-                                deploy.getConstructor(String[].class).newInstance((Object) deployArguments);
-                            } catch (NoSuchMethodException legacyMainOnly) {
-                                deploy.getMethod("main", String[].class).invoke(null, (Object) deployArguments);
-                            }
-                        } catch (Throwable failure) {
-                            invocationFailure.set(failure);
-                        }
-                    }, "totalcross-deploy");
-                    invocation.setDaemon(true);
-                    invocation.start();
-                    invocation.join();
-                    Throwable failure = invocationFailure.get();
-                    if (failure != null) {
-                        if (failure instanceof Exception exception) throw exception;
-                        if (failure instanceof Error error) throw error;
-                        throw new RuntimeException(failure);
-                    }
-                } finally {
-                    System.setOut(previousOut);
-                    System.setErr(previousErr);
-                    if (previousUserDir == null) System.clearProperty("user.dir");
-                    else System.setProperty("user.dir", previousUserDir);
+        try {
+            ProcessBuilder builder = new ProcessBuilder(command(request));
+            builder.directory(request.sdkInstallation().toFile());
+            builder.redirectErrorStream(true);
+            Process process = builder.start();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            Thread reader = new Thread(() -> drain(process, output), "totalcross-deploy-output");
+            reader.setDaemon(true);
+            reader.start();
+            boolean finished;
+            try {
+                finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
+                if (!finished) {
+                    stop(process);
+                    diagnostics.add(error("Deployment timed out after " + timeout));
                 }
-            } catch (InvocationTargetException failure) {
-                diagnostics.add(new DeployDiagnostic(DeployDiagnostic.Severity.ERROR,
-                        message(failure.getCause())));
-                addCaptured(diagnostics, captured);
-                return result(1, before, request, diagnostics, captured);
-            } catch (Exception failure) {
-                diagnostics.add(new DeployDiagnostic(DeployDiagnostic.Severity.ERROR, message(failure)));
-                addCaptured(diagnostics, captured);
-                return result(1, before, request, diagnostics, captured);
-            } finally {
-                restore(DeployToolchain.PROTOC_PROPERTY, previousProtoc);
-                restore(DeployToolchain.BUNDLETOOL_PROPERTY, previousBundletool);
+            } catch (InterruptedException interrupted) {
+                stop(process);
+                Thread.currentThread().interrupt();
+                diagnostics.add(error("Deployment was interrupted"));
+                addOutput(diagnostics, output);
+                return result(1, before, request, diagnostics);
             }
-        }
-        addCaptured(diagnostics, captured);
-        return result(0, before, request, diagnostics, captured);
-    }
-
-    private static void addCaptured(List<DeployDiagnostic> diagnostics, ByteArrayOutputStream captured) {
-        if (captured.size() > 0) {
-            diagnostics.add(new DeployDiagnostic(DeployDiagnostic.Severity.INFO,
-                    captured.toString(StandardCharsets.UTF_8)));
-        }
-    }
-
-    private void configureAndroidTools(DeployRequest request, List<DeployDiagnostic> diagnostics) throws java.io.IOException {
-        if (!request.platforms().contains(DeployPlatform.ANDROID)) return;
-        if ((toolchain.protoc() == null) != (toolchain.bundletool() == null)) {
-            throw new java.io.IOException("Both shared Android deploy tools must be resolved together");
-        }
-        Path protoc = toolchain.protoc();
-        Path bundletool = toolchain.bundletool();
-        if (protoc == null) {
-            var fallback = new LegacyAndroidToolFallback().find(request.sdkInstallation(), request.toolingJdk());
-            if (fallback.isEmpty()) {
-                throw new java.io.IOException("No verified shared Android tools are available and the explicit SDK has no valid legacy fallback");
+            try { reader.join(2000); }
+            catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                diagnostics.add(error("Interrupted while collecting deployment output"));
+                return result(1, before, request, diagnostics);
             }
-            protoc = fallback.get().protoc();
-            bundletool = fallback.get().bundletool();
-            diagnostics.add(new DeployDiagnostic(DeployDiagnostic.Severity.WARNING,
-                    "Using Android tools from the selected SDK; this read-only fallback is deprecated. Install the shared tool store.") );
+            addOutput(diagnostics, output);
+            int code = finished ? process.exitValue() : 1;
+            if (finished && code != 0) diagnostics.add(error("Deployment exited with code " + code));
+            return result(code, before, request, diagnostics);
+        } catch (Exception failure) {
+            diagnostics.add(error(failure.getMessage() == null ? failure.toString() : failure.getMessage()));
+            return result(1, before, request, diagnostics);
         }
-        if (!Files.isRegularFile(protoc) || !Files.isRegularFile(bundletool)) {
-            throw new java.io.IOException("Resolved Android deploy tools are missing");
-        }
-        System.setProperty(DeployToolchain.PROTOC_PROPERTY, protoc.toAbsolutePath().toString());
-        System.setProperty(DeployToolchain.BUNDLETOOL_PROPERTY, bundletool.toAbsolutePath().toString());
     }
 
-    private static void restore(String key, String value) {
-        if (value == null) System.clearProperty(key);
-        else System.setProperty(key, value);
+    private List<String> command(DeployRequest request) throws IOException {
+        Path javaExecutable = request.toolingJdk().resolve("bin").resolve(isWindows() ? "java.exe" : "java");
+        if (!Files.isRegularFile(javaExecutable)) throw new IOException("Tooling JDK java executable is missing: " + javaExecutable);
+        List<String> args = new ArrayList<>();
+        args.add(javaExecutable.toAbsolutePath().toString());
+        if (request.platforms().contains(DeployPlatform.ANDROID)) {
+            Path protoc = toolchain.protoc();
+            Path bundletool = toolchain.bundletool();
+            if ((protoc == null) != (bundletool == null)) throw new IOException("Both Android deploy tools must be resolved together");
+            if (protoc == null) {
+                var fallback = new LegacyAndroidToolFallback().find(request.sdkInstallation(), request.toolingJdk());
+                if (fallback.isEmpty()) throw new IOException("No verified Android deploy tools are available");
+                protoc = fallback.get().protoc();
+                bundletool = fallback.get().bundletool();
+            }
+            if (!Files.isRegularFile(protoc) || !Files.isRegularFile(bundletool)) throw new IOException("Resolved Android deploy tools are missing");
+            args.add("-D" + DeployToolchain.PROTOC_PROPERTY + "=" + protoc.toAbsolutePath());
+            args.add("-D" + DeployToolchain.BUNDLETOOL_PROPERTY + "=" + bundletool.toAbsolutePath());
+        }
+        args.add("-cp");
+        args.add(String.join(java.io.File.pathSeparator, toolchain.artifacts().stream()
+                .map(path -> path.toAbsolutePath().normalize().toString()).toList()));
+        args.add("tc.Deploy");
+        args.addAll(arguments(request));
+        return args;
     }
 
     private static List<String> arguments(DeployRequest request) {
-        List<String> arguments = new ArrayList<>();
-        arguments.add(request.inputArtifact().toAbsolutePath().toString());
-        request.platforms().forEach(platform -> arguments.add(platform.argument()));
-        arguments.addAll(request.legacyOptions());
-        if (request.logLevel() == DeployLogLevel.VERBOSE) arguments.add("/v");
-        if (request.logLevel() == DeployLogLevel.DEBUG) arguments.addAll(List.of("/log-level", "debug"));
-        return arguments;
+        List<String> args = new ArrayList<>();
+        args.add(request.inputArtifact().toAbsolutePath().toString());
+        request.platforms().forEach(platform -> args.add(platform.argument()));
+        args.addAll(request.legacyOptions());
+        if (request.logLevel() == DeployLogLevel.VERBOSE) args.add("/v");
+        if (request.logLevel() == DeployLogLevel.DEBUG) args.addAll(List.of("/log-level", "debug"));
+        return args;
+    }
+
+    private static void drain(Process process, ByteArrayOutputStream output) {
+        byte[] buffer = new byte[8192];
+        try (var input = process.getInputStream()) {
+            int count;
+            while ((count = input.read(buffer)) >= 0) synchronized (output) {
+                int retain = Math.min(count, Math.max(0, OUTPUT_LIMIT - output.size()));
+                output.write(buffer, 0, retain);
+            }
+        } catch (IOException ignored) { }
+    }
+
+    private static void addOutput(List<DeployDiagnostic> diagnostics, ByteArrayOutputStream output) {
+        synchronized (output) {
+            if (output.size() > 0) diagnostics.add(new DeployDiagnostic(DeployDiagnostic.Severity.INFO,
+                    output.toString(java.nio.charset.StandardCharsets.UTF_8)));
+        }
+    }
+
+    private static void stop(Process process) {
+        process.descendants().forEach(ProcessHandle::destroy);
+        process.destroy();
+        try { if (!process.waitFor(500, TimeUnit.MILLISECONDS)) process.destroyForcibly(); }
+        catch (InterruptedException ignored) { process.destroyForcibly(); Thread.currentThread().interrupt(); }
+        process.descendants().forEach(ProcessHandle::destroyForcibly);
+    }
+
+    private static DeployDiagnostic error(String message) {
+        return new DeployDiagnostic(DeployDiagnostic.Severity.ERROR, message);
     }
 
     private static DeployResult result(int code, List<Path> before, DeployRequest request,
-                                       List<DeployDiagnostic> diagnostics, ByteArrayOutputStream ignored) {
+                                       List<DeployDiagnostic> diagnostics) {
         List<Path> after = files(request.outputDirectory());
         after.removeAll(before);
         return new DeployResult(code, after, diagnostics);
@@ -144,19 +148,10 @@ public final class LegacyDeployService implements DeployService {
     private static List<Path> files(Path root) {
         if (!Files.isDirectory(root)) return new ArrayList<>();
         try (var paths = Files.walk(root)) {
-            return paths.filter(Files::isRegularFile).toList().stream().map(Path::toAbsolutePath).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-        } catch (java.io.IOException ignored) {
-            return new ArrayList<>();
-        }
+            return paths.filter(Files::isRegularFile).map(Path::toAbsolutePath)
+                    .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        } catch (IOException ignored) { return new ArrayList<>(); }
     }
 
-    private static String message(Throwable failure) {
-        return failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
-    }
-
-    private java.net.URL[] urls() throws java.io.IOException {
-        java.net.URL[] urls = new java.net.URL[toolchain.artifacts().size()];
-        for (int i = 0; i < urls.length; i++) urls[i] = toolchain.artifacts().get(i).toAbsolutePath().normalize().toUri().toURL();
-        return urls;
-    }
+    private static boolean isWindows() { return System.getProperty("os.name").startsWith("Windows"); }
 }
