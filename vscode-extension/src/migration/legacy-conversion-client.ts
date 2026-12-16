@@ -67,10 +67,11 @@ export function conversionEventFromOutput(output: string, name: string): any {
 export function runConversion(command: ConversionCommand, workingDirectory: string): Promise<string> {
     return new Promise((resolve, reject) => {
         const child = spawn(command.executable, command.args, {cwd: workingDirectory, shell: false});
-        let output = '';
+        let output = '', diagnostics = '';
         child.stdout.on('data', (chunk: Buffer) => output += chunk.toString());
-        child.stderr.on('data', (chunk: Buffer) => output += chunk.toString());
+        child.stderr.setEncoding('utf8');
+        child.stderr.on('data', (chunk: string) => diagnostics = (diagnostics + chunk).slice(-65536));
         child.on('error', reject);
-        child.on('close', (code: number | null) => code === 0 ? resolve(output) : reject(new Error(output || `conversion companion exited with ${code}`)));
+        child.on('close', (code: number | null) => code === 0 ? resolve(output) : reject(new Error(diagnostics + output || `conversion companion exited with ${code}`)));
     });
 }

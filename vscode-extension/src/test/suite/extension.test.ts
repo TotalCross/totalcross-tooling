@@ -6,25 +6,24 @@
 
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import {activate} from '../../extension';
 
 suite('Extension Test Suite', () => {
-	vscode.window.showInformationMessage('Start all tests.');
 
 	test('registers canonical Preview commands on activation', async () => {
-		const context = {subscriptions: [] as vscode.Disposable[]} as vscode.ExtensionContext;
-		activate(context);
+		const extension = vscode.extensions.getExtension('TotalCross.vscode-totalcross');
+		assert.ok(extension, 'Expected the installed or development extension');
+		await extension.activate();
 		const commands = await vscode.commands.getCommands(true);
 		for (const command of [
 			'extension.preview',
 			'extension.previewReload',
 			'extension.previewStop',
 			'extension.previewSelectMainWindow',
-			'extension.previewOpenConfig'
+			'extension.previewOpenConfig',
+			'totalcross.previewBuild',
+			'totalcross.previewRefresh'
 		]) {
 			assert.ok(commands.includes(command), `Expected registered command ${command}`);
 		}
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		for (const disposable of context.subscriptions.splice(0)) disposable.dispose();
 	});
 });
