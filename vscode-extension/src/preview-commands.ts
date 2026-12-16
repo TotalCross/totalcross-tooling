@@ -3,388 +3,281 @@
 
 import * as vscode from 'vscode';
 import {promises as fs} from 'fs';
-import * as path from 'path';
-import {detectProjectLayout, ProjectLayout, MixedProjectLayout} from './project-layout';
-import {PreviewClient, PreviewEvent} from './preview-client';
-import {compiledClassExists, isJavaFile, isWorkspaceFile, parseSelection, sourceClassName} from './preview-editor';
-import {configPath, discoverMainWindowCandidates, PreviewConfiguration, readPreviewConfiguration, writePreviewConfiguration} from './preview-config';
+import {IdeModel, resolveIdeModel, watchModel} from './ide-model';
+import {checkOutput, observeOutputs} from './output-observer';
+import {isJavaFile, isWorkspaceFile, sourceClassName} from './preview-editor';
+import {configurationClassPath, configPath, discoverMainWindowCandidates, readPreviewConfiguration,
+    writePreviewConfiguration} from './preview-config';
+import {PreviewWorker} from './preview-worker';
+import {PreviewView} from './preview-view';
+import {Kind} from './preview-wire';
 
-function asLayout(value: ProjectLayout | MixedProjectLayout | undefined): ProjectLayout | undefined {
-    return value && value.buildTool !== 'mixed' ? value : undefined;
+const message = (e: unknown) => e instanceof Error ? e.message : String(e);
+const settings = (uri: vscode.Uri) => vscode.workspace.getConfiguration('totalcross.livePreview', uri);
+
+function device(uri: vscode.Uri): number[] {
+    const cfg = settings(uri);
+    let width = cfg.get<number>('width', 360), height = cfg.get<number>('height', 592);
+    if ((width > height) !== (cfg.get<string>('orientation', 'portrait') === 'landscape')) [width, height] = [height, width];
+    return [width, height, cfg.get<number>('density', 1)];
+}
+
+function component(doc?: vscode.TextDocument): string | undefined {
+    if (!doc || !isJavaFile(doc.fileName) || !/\bextends\s+[\w$.]+/.test(doc.getText())) return;
+    return sourceClassName(doc.getText(), doc.fileName);
+}
+
+/** A panel owns its watchers and processes. Only the latest intent may publish. */
+class Session {
+    private readonly view: PreviewView;
+    private readonly listeners: vscode.Disposable[] = [];
+    private observer?: vscode.Disposable;
+    private model?: IdeModel;
+    private current?: PreviewWorker;
+    private candidate?: PreviewWorker;
+    private main = '';
+    private target = '';
+    private revision = 0;
+    private presented = 0;
+    private args: string[] = [];
+    private running?: Promise<void>;
+    private queued?: () => Promise<void>;
+    private closed = false;
+    private building = false;
+    private refreshModel = true;
+    private mode = 'auto';
+
+    constructor(readonly folder: vscode.WorkspaceFolder, readonly panel: vscode.WebviewPanel,
+                private readonly jar: string, private readonly log: vscode.OutputChannel) {
+        this.view = new PreviewView(panel, m => {
+            if (m.command === 'refresh') void this.refresh();
+            if (m.command === 'build') void this.build();
+            if (m.command === 'pointer') this.current?.control(Kind.Pointer, m.values);
+            if (m.command === 'key') this.current?.control(Kind.Key, m.values);
+        });
+        this.listeners.push(vscode.window.onDidChangeActiveTextEditor(editor => {
+            if (!editor || !this.model?.sources.some(root => isWorkspaceFile(editor.document.fileName, root))) return;
+            const target = component(editor.document);
+            if (target && target !== this.target) void this.refresh(target);
+        }), watchModel(() => {
+            this.refreshModel = true;
+            if (this.model) void this.refresh();
+        }));
+    }
+
+    private note(text: string): void {
+        if (this.closed) return;
+        this.log.appendLine(text);
+        this.view.note(text);
+    }
+
+    private async discover(): Promise<void> {
+        const root = this.folder.uri.fsPath;
+        const config = await readPreviewConfiguration(configPath(root));
+        const editor = vscode.window.activeTextEditor?.document;
+        const active = editor && isWorkspaceFile(editor.fileName, root) && isJavaFile(editor.fileName) ? editor : undefined;
+        const candidates = !config.mainWindow || !active ? await discoverMainWindowCandidates(root) : [];
+        const preferred = candidates.filter(c => c.preferred);
+        const main = config.mainWindow || candidates.find(c => c.className === component(active))?.className ||
+            (preferred.length === 1 ? preferred[0] : candidates.length === 1 ? candidates[0] : undefined)?.className;
+        if (!main) throw Error('Use TotalCross: Select Preview MainWindow or set mainWindow in totalcross-preview.json.');
+        const source = active?.uri ?? vscode.Uri.file(candidates.find(c => c.className === main)?.file ?? root);
+        const model = await resolveIdeModel(source);
+        if (this.closed) return;
+        if (!model.outputs.length) throw Error(model.reason || 'No Java output folder found.');
+        model.classpath.push(...configurationClassPath(config, root));
+        this.mode = settings(this.folder.uri).get<string>('compilationMode', 'auto');
+        this.model = model;
+        this.main = main;
+        this.args = config.launcherArgs;
+        this.target ||= component(active) || main;
+        this.observer?.dispose();
+        if (this.mode !== 'manual') {
+            this.observer = observeOutputs(model, () => { if (!this.building) void this.refresh(); },
+                text => this.note(text), () => this.target, () => {
+                    this.view.begin(++this.revision, this.folder.uri.toString(), this.target);
+                    this.note('Waiting for compiled output…');
+                });
+        }
+        this.log.appendLine('Java model ready. Outputs ' + model.outputs.join(', '));
+    }
+
+    refresh(target?: string, reset = false): Promise<void> {
+        if (this.closed) return Promise.resolve();
+        if (target) this.target = target;
+        if (reset) this.refreshModel = true;
+        const id = ++this.revision;
+        this.view.begin(id, this.folder.uri.toString(), this.target);
+        this.queued = async () => {
+            try {
+                const replace = this.refreshModel || !this.model;
+                if (replace) {
+                    this.refreshModel = false;
+                    try { await this.discover(); } catch (e) { this.refreshModel = true; throw e; }
+                }
+                const model = this.model, name = this.target;
+                if (!model || this.revision !== id) return;
+                this.view.begin(id, this.folder.uri.toString(), name);
+                await checkOutput(model, name);
+                if (this.revision !== id) return;
+                if (!replace && this.current?.alive && name !== this.main) {
+                    try { await this.current.show(name, id); return; }
+                    catch (e) {
+                        if (!message(e).includes('MAIN_WINDOW:')) throw e;
+                        this.main = name;
+                    }
+                }
+                await this.replace(model, name, id);
+            } catch (e) { if (this.revision === id) this.note(message(e)); }
+        };
+        if (!this.running) this.running = this.drain();
+        return this.running;
+    }
+
+    private async drain(): Promise<void> {
+        try {
+            while (this.queued && !this.closed) {
+                const action = this.queued;
+                this.queued = undefined;
+                await action();
+            }
+        } finally { this.running = undefined; }
+    }
+
+    private async replace(model: IdeModel, name: string, id: number): Promise<void> {
+        const main = this.main;
+        await checkOutput(model, main);
+        if (id !== this.revision) return;
+        const candidate = this.candidate = new PreviewWorker((frame, generation) => {
+            if (generation !== this.revision || this.closed) return;
+            if (candidate !== this.current && candidate !== this.candidate) return;
+            this.view.offer(frame, generation);
+            if (this.presented !== generation) {
+                this.presented = generation;
+                const help = this.mode === 'manual' ? 'Manual · build and refresh' :
+                    this.mode === 'continuous' ? 'Following external builds' : model.reason;
+                this.view.note([this.target, help].filter(Boolean).join(' · '));
+            }
+        }, detail => this.log.appendLine(detail));
+        const profile = device(this.folder.uri);
+        const args = this.args.length ? this.args : ['/scr', profile[0] + 'x' + profile[1] + 'x32'];
+        try {
+            await candidate.start(this.jar, model, settings(this.folder.uri).get<string[]>('jvmArgs', []),
+                main, args, main === name ? id : 0, profile);
+            if (this.revision !== id) return;
+            if (main !== name) await candidate.show(name, id);
+            if (this.revision !== id) return;
+            const old = this.current;
+            this.current = candidate;
+            void old?.stop();
+        } finally {
+            if (candidate !== this.current) await candidate.stop();
+            if (this.candidate === candidate) this.candidate = undefined;
+        }
+    }
+
+    async build(): Promise<void> {
+        if (this.building || this.closed) return;
+        this.building = true;
+        this.note('Building with Java…');
+        try {
+            const result = await vscode.commands.executeCommand<number>('java.project.build', this.folder.uri, true);
+            if (result !== 1) throw Error('Java build failed or was cancelled. Check Problems and build again.');
+            await this.refresh();
+        } catch (e) { this.note(message(e)); }
+        finally { this.building = false; }
+    }
+
+    async close(): Promise<void> {
+        this.closed = true;
+        this.revision++;
+        this.queued = undefined;
+        this.observer?.dispose();
+        this.listeners.forEach(d => d.dispose());
+        this.view.dispose();
+        await Promise.all([this.current?.stop(), this.candidate?.stop()]);
+    }
 }
 
 export class PreviewManager {
-    private client?: PreviewClient;
-    private watcher?: vscode.FileSystemWatcher;
-    private reloadTimer?: NodeJS.Timeout;
-    private frameTimer?: NodeJS.Timeout;
-    private selectionTimer?: NodeJS.Timeout;
-    private editorTimer?: NodeJS.Timeout;
-    private editorListener?: vscode.Disposable;
-    private panel?: vscode.WebviewPanel;
-    private controlFile?: string;
-    private lifecycle: Promise<void> = Promise.resolve();
-    private stopCompletion?: Promise<void>;
-    private pendingClass?: string;
-    private revivalClass?: string;
-    private editorGeneration = 0;
-    private pollingGeneration = 0;
-    private pollingInFlight = false;
-    public constructor(private readonly output = vscode.window.createOutputChannel('TotalCross Preview')) {}
+    private session?: Session;
+    private closing = Promise.resolve();
+    private launch = 0;
+    constructor(private readonly jar: string, private readonly log: vscode.OutputChannel) {}
 
-    public start(): Promise<void> { return this.enqueue(() => this.startPreview()); }
+    private async folder(): Promise<vscode.WorkspaceFolder | undefined> {
+        const active = vscode.window.activeTextEditor;
+        const folders = vscode.workspace.workspaceFolders ?? [];
+        return (active && vscode.workspace.getWorkspaceFolder(active.document.uri)) ||
+            (folders.length === 1 ? folders[0] : await vscode.window.showWorkspaceFolderPick());
+    }
 
-    private async startPreview(existingPanel?: vscode.WebviewPanel, selectedFolder?: vscode.WorkspaceFolder): Promise<void> {
-        const folders = vscode.workspace.workspaceFolders || [];
-        const folder = selectedFolder || (folders.length <= 1 ? folders[0] : await vscode.window.showWorkspaceFolderPick({ placeHolder: 'Select the TotalCross project to preview' }));
-        if (!folder) throw new Error('TotalCross project not found in this VS Code instance.');
-        const layout = asLayout(await detectProjectLayout(folder.uri.fsPath, process.platform));
-        if (!layout) throw new Error('Unsupported or mixed TotalCross project.');
-        await this.ensurePreviewConfiguration(layout.root);
-        await this.stopPreview();
-        this.panel = existingPanel || vscode.window.createWebviewPanel('totalcrossPreview', 'TotalCross Preview', vscode.ViewColumn.Beside,
-            {enableScripts: true, retainContextWhenHidden: true});
-        this.panel.webview.html = previewHtml(this.panel.webview);
-        this.panel.webview.onDidReceiveMessage((message) => this.sendControl(layout.root, layout.buildTool, message));
-        const panel = this.panel;
-        panel.onDidDispose(() => {
-            if (this.panel !== panel) return;
-            this.panel = undefined;
-            void this.requestStop(false).catch((error) => this.show({kind: 'error', message: error.message}));
-        });
-        const previewRoot = layout.buildTool === 'gradle' ? layout.packageOutputRoot : path.join(layout.packageOutputRoot, 'totalcross');
-        this.controlFile = path.join(previewRoot, 'preview-control.txt');
-        const jvmArgs = vscode.workspace.getConfiguration('totalcross.livePreview').get<string[]>('jvmArgs', []);
-        this.client = new PreviewClient(layout, process.platform, undefined, jvmArgs);
-        this.client.onEvent((event) => this.show(event));
-        await this.client.start();
-        await this.client.ready();
-        await this.client.loadSelectionCapability();
-        await this.applyDeviceProfile(layout.root, layout.buildTool);
-        this.startFramePolling(previewRoot);
-        this.editorListener = vscode.window.onDidChangeActiveTextEditor(() => this.scheduleActiveEditorPreview());
-        this.watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, '**/*.{java,xml,properties,gradle,gradle.kts,pom.xml,totalcross-preview.json}'));
-        this.watcher.onDidChange(() => this.scheduleReload());
-        this.watcher.onDidCreate(() => this.scheduleReload());
-        this.watcher.onDidDelete(() => this.scheduleReload());
-        if (this.revivalClass) {
-            const className = this.revivalClass;
-            this.revivalClass = undefined;
-            const model = await this.readProjectModel(this.client);
-            await this.presentClassName(className, model.classOutput);
-        } else {
-            this.scheduleActiveEditorPreview();
+    async start(panel?: vscode.WebviewPanel, state?: {workspace?: string; presentation?: {className?: string}}): Promise<void> {
+        if (!vscode.workspace.isTrusted) { panel?.dispose(); throw Error('Preview requires a trusted project.'); }
+        const folder = state?.workspace ? vscode.workspace.getWorkspaceFolder(vscode.Uri.parse(state.workspace)) : await this.folder();
+        if (!folder) { panel?.dispose(); return; }
+        if (!panel && this.session?.folder.uri.toString() === folder.uri.toString()) {
+            this.session.panel.reveal(undefined, true);
+            return this.session.refresh(component(vscode.window.activeTextEditor?.document));
         }
+        const stop = this.stop();
+        const launch = this.launch;
+        await stop;
+        if (launch !== this.launch) { panel?.dispose(); return; }
+        panel ??= vscode.window.createWebviewPanel('totalcrossPreview', 'TotalCross Live Preview',
+            {viewColumn: vscode.ViewColumn.Beside, preserveFocus: true}, {retainContextWhenHidden: true});
+        const session = this.session = new Session(folder, panel, this.jar, this.log);
+        panel.onDidDispose(() => { if (session === this.session) void this.stop(false); });
+        await session.refresh(state?.presentation?.className);
     }
 
-    public async run(): Promise<void> { await this.start(); }
-    public stop(): Promise<void> { return this.requestStop(true); }
-    public reload(): Promise<void> { return this.enqueue(async () => this.client ? this.reloadAfterBuild() : this.startPreview()); }
-    public revive(panel: vscode.WebviewPanel, state: unknown): Promise<void> {
-        const workspace = typeof state === 'object' && state !== null && typeof (state as {workspace?: unknown}).workspace === 'string'
-            ? vscode.Uri.parse((state as {workspace: string}).workspace) : undefined;
-        const folder = workspace ? vscode.workspace.getWorkspaceFolder(workspace) : undefined;
-        const presentation = typeof state === 'object' && state !== null && typeof (state as {presentation?: unknown}).presentation === 'object'
-            ? (state as {presentation: {className?: unknown}}).presentation : undefined;
-        this.revivalClass = typeof presentation?.className === 'string' ? presentation.className : undefined;
-        return this.enqueue(async () => {
-            if (!folder) {
-                panel.dispose();
-                throw new Error('The workspace for the serialized TotalCross preview is no longer open.');
-            }
-            await this.startPreview(panel, folder);
-        });
+    stop(dispose = true): Promise<void> {
+        this.launch++;
+        const session = this.session;
+        if (session) {
+            this.session = undefined;
+            this.closing = session.close();
+            if (dispose) session.panel.dispose();
+        }
+        return this.closing;
     }
-    public serializeState(): {workspace?: string; presentation?: {className?: string}} {
-        const folder = this.client ? vscode.workspace.getWorkspaceFolder(vscode.Uri.file(this.client.root())) : undefined;
-        return {workspace: folder?.uri.toString(), presentation: {className: this.pendingClass}};
-    }
-    public async openPreviewConfig(): Promise<void> {
-        const folder = await this.selectWorkspaceFolder();
+
+    refresh(): Promise<void> { return this.session?.refresh() ?? this.start(); }
+    async build(): Promise<void> { if (!this.session) await this.start(); await this.session?.build(); }
+
+    async configure(select: boolean): Promise<void> {
+        const folder = await this.folder();
         if (!folder) return;
         const file = configPath(folder.uri.fsPath);
-        await this.ensurePreviewConfiguration(folder.uri.fsPath);
-        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
-    }
-
-    public async selectPreviewMainWindow(): Promise<void> {
-        const folder = await this.selectWorkspaceFolder();
-        if (!folder) return;
-        const candidates = await discoverMainWindowCandidates(folder.uri.fsPath);
-        if (candidates.length === 0) {
-            vscode.window.showInformationMessage('No TotalCross MainWindow class was found in this workspace.');
-            return;
-        }
-        const selected = await vscode.window.showQuickPick(candidates.map((candidate) => ({label: candidate.className, description: candidate.file, candidate})), {
-            title: 'Select the TotalCross Preview MainWindow'
-        });
-        if (!selected) return;
-        const file = configPath(folder.uri.fsPath);
-        const configuration = await readPreviewConfiguration(file);
-        configuration.mainWindow = selected.candidate.className;
-        await writePreviewConfiguration(file, configuration);
-        if (this.client) await this.sendControl(this.client.root(), this.client.buildTool(), {command: 'reload', values: [configuration.mainWindow]});
-    }
-
-    private requestStop(disposePanel: boolean): Promise<void> {
-        if (this.stopCompletion) return this.stopCompletion;
-        const result = this.enqueue(() => this.stopPreview(disposePanel));
-        this.stopCompletion = result.finally(() => {
-            if (this.stopCompletion === completion) this.stopCompletion = undefined;
-        });
-        const completion = this.stopCompletion;
-        return completion;
-    }
-
-    private async stopPreview(disposePanel = true): Promise<void> {
-        const client = this.client;
-        this.client = undefined;
-        if (this.reloadTimer) clearTimeout(this.reloadTimer);
-        this.reloadTimer = undefined;
-        if (this.editorTimer) clearTimeout(this.editorTimer);
-        this.editorTimer = undefined;
-        this.editorListener?.dispose();
-        this.editorListener = undefined;
-        if (this.watcher) this.watcher.dispose();
-        this.watcher = undefined;
-        this.stopFramePolling();
-        this.pendingClass = undefined;
-        if (disposePanel) this.disposePanel();
-        if (client) await client.stop();
-    }
-    public showDiagnostics(): void { this.output.show(true); }
-
-    private scheduleReload(): void {
-        if (this.reloadTimer) clearTimeout(this.reloadTimer);
-        this.reloadTimer = setTimeout(() => this.reloadAfterBuild().catch((error) => this.show({kind: 'error', message: error.message})), 250);
-    }
-
-    private async reloadAfterBuild(): Promise<void> {
-        if (!this.client) return;
-        await this.client.reload();
-        const model = await this.readProjectModel(this.client);
-        const editor = vscode.window.activeTextEditor;
-        if (editor && isJavaFile(editor.document.fileName) && isWorkspaceFile(editor.document.fileName, this.client.root())) {
-            await this.presentActiveEditor(editor, model.classOutput);
+        const config = await readPreviewConfiguration(file);
+        if (select) {
+            const names = (await discoverMainWindowCandidates(folder.uri.fsPath)).map(c => c.className);
+            const name = await vscode.window.showQuickPick(names, {title: 'Select the TotalCross Preview MainWindow'});
+            if (!name) return;
+            config.mainWindow = name;
+            await writePreviewConfiguration(file, config);
+            if (this.session?.folder.uri.toString() === folder.uri.toString()) await this.session.refresh(name, true);
         } else {
-            await this.sendControl(this.client.root(), this.client.buildTool(), {command: 'reload', values: [model.mainClass]});
-            this.show({kind: 'reload-requested', message: model.mainClass});
+            if (!await fs.stat(file).catch(() => undefined)) await writePreviewConfiguration(file, config);
+            await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
         }
     }
-
-    private show(event: PreviewEvent): void {
-        this.output.appendLine(`[${event.kind}] ${event.message || ''}`);
-        if (event.kind === 'error') vscode.window.showErrorMessage(`TotalCross preview: ${event.message || 'unknown error'}`);
-    }
-
-    private startFramePolling(outputRoot: string): void {
-        const frame = path.join(outputRoot, 'preview-frame.png');
-        const interval = Math.max(100, vscode.workspace.getConfiguration('totalcross.livePreview').get<number>('framePollInterval', 500));
-        const selection = path.join(outputRoot, 'preview-selection.json');
-        this.selectionTimer = setInterval(() => {
-            this.pollSelection(selection, frame).catch((error) => this.show({kind: 'error', message: error.message}));
-        }, Math.min(interval, 50));
-        this.frameTimer = setInterval(() => {
-            this.pollFrame(frame).catch((error) => this.show({kind: 'error', message: error.message}));
-        }, interval);
-    }
-
-    private async pollSelection(selection: string, frame: string): Promise<void> {
-        if (!this.panel || !this.pendingClass) return;
-        try {
-            const marker = parseSelection(await fs.readFile(selection, 'utf8'));
-            if (marker?.className !== this.pendingClass) return;
-            const requested = this.pendingClass;
-            this.pendingClass = undefined;
-            if (!marker.selected) {
-                this.show({kind: 'selection-failed', message: marker.error || requested});
-                await this.clearPanel();
-                return;
-            }
-            this.show({kind: 'selection-ready', message: requested});
-            await this.pollFrame(frame);
-        } catch (_) { /* The coordinator has not written the selection marker yet. */ }
-    }
-
-    private async pollFrame(frame: string): Promise<void> {
-        if (!this.panel || this.pendingClass || this.pollingInFlight) return;
-        this.pollingInFlight = true;
-        const generation = this.pollingGeneration;
-        try {
-            const data = (await fs.readFile(frame)).toString('base64');
-            if (generation === this.pollingGeneration && this.panel) {
-                this.panel.webview.postMessage({type: 'frame', data: `data:image/png;base64,${data}`});
-            }
-        } catch (_) { /* The coordinator has not produced its first frame yet. */ }
-        finally { this.pollingInFlight = false; }
-    }
-
-    private scheduleActiveEditorPreview(): void {
-        if (this.editorTimer) clearTimeout(this.editorTimer);
-        const generation = ++this.editorGeneration;
-        this.editorTimer = setTimeout(() => {
-            this.editorTimer = undefined;
-            this.previewActiveEditor(generation).catch((error) => this.show({kind: 'error', message: error.message}));
-        }, 150);
-    }
-
-    private async previewActiveEditor(generation: number): Promise<void> {
-        const client = this.client;
-        const editor = vscode.window.activeTextEditor;
-        if (!client || !editor || !isJavaFile(editor.document.fileName) || !isWorkspaceFile(editor.document.fileName, client.root())) return;
-        const model = await this.readProjectModel(client);
-        if (generation !== this.editorGeneration || client !== this.client) return;
-        await this.presentActiveEditor(editor, model.classOutput);
-    }
-
-    private async selectWorkspaceFolder(): Promise<vscode.WorkspaceFolder | undefined> {
-        const folders = vscode.workspace.workspaceFolders || [];
-        return folders.length <= 1 ? folders[0] : vscode.window.showWorkspaceFolderPick({placeHolder: 'Select the TotalCross project'});
-    }
-
-    private async ensurePreviewConfiguration(root: string): Promise<PreviewConfiguration> {
-        const file = configPath(root);
-        const configuration = await readPreviewConfiguration(file);
-        if (configuration.mainWindow && /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/.test(configuration.mainWindow)) return configuration;
-        const candidates = await discoverMainWindowCandidates(root);
-        const preferred = candidates.filter((candidate) => candidate.preferred);
-        const selectable = preferred.length === 1 ? preferred : candidates.length === 1 ? candidates : candidates;
-        if (selectable.length === 1) {
-            configuration.mainWindow = selectable[0].className;
-            await writePreviewConfiguration(file, configuration);
-            return configuration;
-        }
-        if (selectable.length > 1) {
-            const selected = await vscode.window.showQuickPick(selectable.map((candidate) => ({label: candidate.className, description: candidate.file, candidate})), {
-                title: 'Select the TotalCross Preview MainWindow'
-            });
-            if (selected) {
-                configuration.mainWindow = selected.candidate.className;
-                await writePreviewConfiguration(file, configuration);
-            }
-        } else {
-            await writePreviewConfiguration(file, configuration);
-        }
-        return configuration;
-    }
-
-    private async readProjectModel(client: PreviewClient): Promise<{mainClass: string; classOutput: string}> {
-        const compatible = client as PreviewClient & {projectModel?: () => Promise<{mainClass: string; classOutput: string}>};
-        if (compatible.projectModel) return compatible.projectModel();
-        return {mainClass: await client.mainClass(), classOutput: path.join(client.root(), 'build', 'classes', 'java', 'main')};
-    }
-
-    private async presentActiveEditor(editor: vscode.TextEditor, classOutput: string): Promise<void> {
-        const client = this.client;
-        if (!client) return;
-        const className = sourceClassName(editor.document.getText(), editor.document.fileName);
-        await this.presentClassName(className, classOutput);
-    }
-
-    private async presentClassName(className: string | undefined, classOutput: string): Promise<void> {
-        const client = this.client;
-        if (!client) return;
-        if (!client.supportsSelection()) {
-            this.pendingClass = undefined;
-            await this.clearPanel();
-            this.show({kind: 'error', message: 'The TotalCross preview plugin is outdated and does not support editor selection. Update the Gradle/Maven tooling and restart Preview.'});
-            return;
-        }
-        if (!className || !(await compiledClassExists(className, classOutput))) {
-            this.pendingClass = undefined;
-            await this.clearPanel();
-            return;
-        }
-        this.pendingClass = className;
-        this.pollingGeneration++;
-        await this.clearPanel();
-        await fs.rm(path.join(this.previewRoot(client), 'preview-selection.json'), {force: true});
-        await this.sendControl(client.root(), client.buildTool(), {command: 'show', values: [className]});
-        this.show({kind: 'selection-requested', message: className});
-    }
-
-    private previewRoot(client: PreviewClient): string {
-        return client.buildTool() === 'gradle' ? path.join(client.root(), 'build', 'totalcross') : path.join(client.root(), 'target', 'totalcross');
-    }
-
-    private async clearPanel(): Promise<void> {
-        this.pollingGeneration++;
-        if (this.panel) await this.panel.webview.postMessage({type: 'clear'});
-    }
-
-    private async applyDeviceProfile(root: string, buildTool: string): Promise<void> {
-        const configuration = vscode.workspace.getConfiguration('totalcross.livePreview');
-        const orientation = configuration.get<string>('orientation', 'portrait');
-        const density = configuration.get<number>('density', 1);
-        let width = configuration.get<number>('width', 360);
-        let height = configuration.get<number>('height', 592);
-        if (orientation === 'landscape' && width < height) [width, height] = [height, width];
-        if (orientation === 'portrait' && width > height) [width, height] = [height, width];
-        await this.sendControl(root, buildTool, {command: 'resize', values: [width, height, density]});
-        await this.panel?.webview.postMessage({type: 'device', width, height, density, orientation});
-    }
-
-    private stopFramePolling(): void {
-        if (this.frameTimer) clearInterval(this.frameTimer);
-        if (this.selectionTimer) clearInterval(this.selectionTimer);
-        this.frameTimer = undefined;
-        this.selectionTimer = undefined;
-        this.pollingGeneration++;
-        this.pollingInFlight = false;
-    }
-
-    private async sendControl(root: string, buildTool: string, message: any): Promise<void> {
-        if (!message || typeof message.command !== 'string') return;
-        const outputRoot = buildTool === 'gradle' ? path.join(root, 'build', 'totalcross') : path.join(root, 'target', 'totalcross');
-        const file = path.join(outputRoot, 'preview-control.txt');
-        const values = Array.isArray(message.values) ? message.values.map((value: unknown) => String(value)) : [];
-        await fs.mkdir(outputRoot, {recursive: true});
-        await fs.appendFile(file, `${message.command},${values.join(',')}\n`);
-    }
-
-    private enqueue(operation: () => Promise<void>): Promise<void> {
-        const result = this.lifecycle.then(operation, operation);
-        this.lifecycle = result.catch(() => undefined);
-        return result;
-    }
-
-    private disposePanel(): void {
-        const panel = this.panel;
-        this.panel = undefined;
-        panel?.dispose();
-    }
-}
-
-function previewHtml(webview: vscode.Webview): string {
-    const nonce = Math.random().toString(36).slice(2);
-    return `<!doctype html><html><body style="margin:0;overflow:auto;background:#1e1e1e">
-<img id="frame" alt="TotalCross preview" tabindex="0" style="display:block;max-width:100%;image-rendering:auto">
-<script nonce="${nonce}">
-const vscode = acquireVsCodeApi(); const frame = document.getElementById('frame');
-let device = {width:360,height:592,density:1,orientation:'portrait'};
-function intrinsicPointer(event) { const rect = frame.getBoundingClientRect(); return [Math.round((event.clientX - rect.left) * frame.naturalWidth / rect.width), Math.round((event.clientY - rect.top) * frame.naturalHeight / rect.height)]; }
-function sendResize() { vscode.postMessage({command:'resize', values:[device.width,device.height,device.density]}); }
-window.addEventListener('message', event => { if (event.data.type === 'frame') frame.src = event.data.data; if (event.data.type === 'clear') frame.removeAttribute('src'); if (event.data.type === 'device') { device = event.data; frame.style.width = device.width + 'px'; frame.style.height = device.height + 'px'; sendResize(); } });
-new ResizeObserver(sendResize).observe(frame);
-frame.addEventListener('pointerdown', event => { const point = intrinsicPointer(event); vscode.postMessage({command:'pointer', values:[point[0],point[1],event.button,true]}); });
-frame.addEventListener('pointerup', event => { const point = intrinsicPointer(event); vscode.postMessage({command:'pointer', values:[point[0],point[1],event.button,false]}); });
-frame.addEventListener('keydown', event => vscode.postMessage({command:'key', values:[event.keyCode,true,event.getModifierState('Shift') ? 1 : 0]}));
-frame.addEventListener('keyup', event => vscode.postMessage({command:'key', values:[event.keyCode,false,event.getModifierState('Shift') ? 1 : 0]}));
-</script></body></html>`;
 }
 
 export function registerPreviewCommands(context: vscode.ExtensionContext): PreviewManager {
-    const manager = new PreviewManager();
-    context.subscriptions.push(vscode.commands.registerCommand('extension.preview', () => manager.start()));
-    context.subscriptions.push(vscode.commands.registerCommand('extension.run', () => manager.run()));
-    context.subscriptions.push(vscode.commands.registerCommand('extension.previewReload', () => manager.reload()));
-    context.subscriptions.push(vscode.commands.registerCommand('extension.previewStop', () => manager.stop()));
-    context.subscriptions.push(vscode.commands.registerCommand('extension.previewSelectMainWindow', () => manager.selectPreviewMainWindow()));
-    context.subscriptions.push(vscode.commands.registerCommand('extension.previewOpenConfig', () => manager.openPreviewConfig()));
-    context.subscriptions.push(vscode.window.registerWebviewPanelSerializer('totalcrossPreview', {
-        deserializeWebviewPanel: (panel, state) => manager.revive(panel, state)
-    }));
-    context.subscriptions.push(vscode.commands.registerCommand('extension.previewDiagnostics', () => manager.showDiagnostics()));
-    context.subscriptions.push({dispose: () => { void manager.stop().catch((error) => console.error('Unable to stop TotalCross preview:', error)); }});
+    const log = vscode.window.createOutputChannel('TotalCross Preview');
+    const manager = new PreviewManager(context.asAbsolutePath('companion/totalcross-tooling.jar'), log);
+    const commands: Record<string, () => unknown> = {
+        'extension.preview': () => manager.start(), 'extension.run': () => manager.start(),
+        'extension.previewReload': () => manager.refresh(), 'extension.previewStop': () => manager.stop(),
+        'extension.previewSelectMainWindow': () => manager.configure(true),
+        'extension.previewOpenConfig': () => manager.configure(false),
+        'extension.previewDiagnostics': () => log.show(true),
+        'totalcross.previewBuild': () => manager.build(), 'totalcross.previewRefresh': () => manager.refresh()
+    };
+    for (const [name, run] of Object.entries(commands)) context.subscriptions.push(vscode.commands.registerCommand(name, run));
+    context.subscriptions.push(log, vscode.window.registerWebviewPanelSerializer('totalcrossPreview', {
+        deserializeWebviewPanel: (panel, state) => manager.start(panel, state as Parameters<PreviewManager['start']>[1])
+    }), {dispose: () => { void manager.stop(); }});
     return manager;
 }

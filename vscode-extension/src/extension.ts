@@ -16,14 +16,15 @@ import {convertMavenProjectToGradle} from './migration/convert-project';
 import {clearMigrationReminder} from './migration/reminder-state';
 import {classifyProject} from './migration/project-classifier';
 import {analyzeLegacyProject} from './migration/legacy-conversion-command';
-import {registerPreviewCommands} from './preview-commands';
+import {PreviewManager, registerPreviewCommands} from './preview-commands';
 
 // this method is called when your extension is activated
 // your extension is activated the very first time the command is executed
+let preview: PreviewManager | undefined;
 export function activate(context: vscode.ExtensionContext) {
 	new ConfigChecker().checkConfigFile();
 	showMigrationReminderIfNeeded(context).catch((error) => console.error('Unable to show TotalCross migration reminder:', error));
-	registerPreviewCommands(context);
+	preview = registerPreviewCommands(context);
 	/**
 	 * Create new Project
 	 */
@@ -87,4 +88,5 @@ export function activate(context: vscode.ExtensionContext) {
 
 // this method is called when your extension is deactivated
 export function deactivate() {
+	return preview?.stop();
 }
