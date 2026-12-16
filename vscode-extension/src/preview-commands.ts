@@ -160,7 +160,16 @@ class Session {
             }
         }, detail => this.log.appendLine(detail));
         const profile = device(this.folder.uri);
-        const args = this.args.length ? this.args : ['/scr', profile[0] + 'x' + profile[1] + 'x32'];
+        const args = [...this.args];
+        const size = profile[0] + 'x' + profile[1] + 'x32';
+        const screen = args.findIndex(arg => arg.toLowerCase() === '/scr');
+        if (screen < 0) args.push('/scr', size);
+        else args[screen + 1] = size;
+        const physicalPixels = Math.ceil(profile[0] * profile[2]) * Math.ceil(profile[1] * profile[2]);
+        if (!Number.isSafeInteger(physicalPixels) || physicalPixels <= 0 || physicalPixels > (32 * 1024 * 1024 - 24) / 4) {
+            this.candidate = undefined;
+            throw Error('This viewport exceeds the 32 MiB frame limit. Reduce dimensions or density.');
+        }
         try {
             await candidate.start(this.jar, model, settings(this.folder.uri).get<string[]>('jvmArgs', []),
                 main, args, main === name ? id : 0, profile);

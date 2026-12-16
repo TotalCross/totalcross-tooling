@@ -21,7 +21,7 @@ currently intended for Linux ARM targets reached over SSH.
 
 - Java JDK 17
 - Visual Studio Code 1.85 or newer
-- A TotalCross SDK version that exposes the preview runtime contract
+- Published com.totalcross:totalcross-sdk:7.3.0 for Live Preview
 - Node.js and npm compatible with this extension's dependencies when building from source
 
 ## Use
@@ -40,28 +40,28 @@ commands:
 - `TotalCross: Select Preview MainWindow`
 - `TotalCross: Open Preview Config`
 
-`TotalCross: Preview` and `TotalCross: Run` use the authenticated Java
-host/worker pipeline supplied by the Gradle or Maven plugin. Preview opens a
-panel beside the editor; closing that panel stops the coordinator and its
-workers.
-
 ## Live Preview
 
-Preview is built into the extension: `TotalCross: Preview` opens a VS Code
-webview beside the editor and starts the project's authenticated Java preview
-worker. It does not require a separate preview server or browser tab.
-The panel displays rendered frames and preview status in the editor, and closes
-its worker process when the panel is closed.
+Install Language Support for Java by Red Hat and import the workspace in
+Standard mode. Use a Java 17 project with the published TotalCross SDK
+7.3.0. After Java finishes importing, open the MainWindow source and run
+`TotalCross: Preview`. The extension starts its bundled Java companion.
+Maven, Gradle and plain Java projects can use Preview without a TotalCross
+build plugin. Closing the panel stops the worker.
 
-Preview renders the compiled class selected in the active Java editor. The
-source must be inside the selected workspace, have a top-level class, and have
-an emitted `.class` file. The worker accepts `totalcross.ui.MainWindow`,
-`Container`, and `Control` targets. An uncompiled or incompatible class clears
-the panel and leaves the previous healthy worker untouched while the candidate
-is rejected. Preview observes Java output produced by the IDE; it does not
-start a compiler on save. Choose `totalcross.livePreview.compilationMode` as
-`auto`, `continuous`, or `manual` to control when output changes refresh the
-panel. `Reload Preview` requests a fresh presentation/build check.
+Open a production Java editor to select a MainWindow, Container or Control
+with an accessible no-argument constructor. Preview keeps the last image
+while it waits for new classes or reports errors. MainWindow replacement
+starts a fresh worker. Other controls use disposable class loaders.
+
+The `totalcross.livePreview.compilationMode` setting defaults to `auto`.
+Preview follows compiled files and never runs a compiler on save. When
+Gradle Build Server or disabled autobuild leaves outputs unchanged, choose
+**Build project** to request a Java build, or compile separately and use
+**Refresh**. To follow an externally owned Gradle build, run
+`./gradlew classes --continuous` and choose `continuous`. Use `manual` to
+disable automatic refreshes. Preview leaves your importer, compiler and
+running builds under your control.
 
 The project-owned `totalcross-preview.json` contains the canonical fields below;
 unknown fields are preserved when the extension edits the file:
@@ -79,12 +79,10 @@ read as compatibility additions; HTTP-only fields are ignored. Configure
 `totalcross.livePreview.jvmArgs` for extra JVM options. Preview always adds
 headless mode, and on macOS also adds `-Dapple.awt.UIElement=true`.
 
-`Select Preview MainWindow` discovers classes extending `MainWindow`, prefers a
-class referenced by `TotalCrossApplication.run`, selects the only candidate
-automatically, or opens a Quick Pick for ambiguity. `Reload Preview` builds and
-re-presents the active Java class, or reloads the configured MainWindow when no
-Java target is active. A serialized panel stores its workspace and presentation
-class and can restart the same project after a VS Code window reload.
+Use `Select Preview MainWindow` to persist an explicit choice. On startup,
+Preview prefers the configured class, then an active MainWindow, a unique
+application entry point or the only MainWindow. A restored panel remembers
+the workspace and selected class.
 
 New projects use the Gradle Wrapper included in the generated project, so a
 separate Gradle or Maven installation is not required. Package a project with
