@@ -45,9 +45,13 @@ export function observeOutputs(model: IdeModel, changed: () => void, report: (me
     const seen = new Map<string, string>();
     const changes = new Set<string>();
     let disposed = false, ticket = 0;
-    const roots = [...new Set(model.outputs)];
+    const roots = [...new Set([...model.outputs, ...model.resources])];
     async function reconcile(epoch: number) {
-        const delays = [4, 8, 12, 16, 20, 24, 36, 48, 64, 96, 128, 160, 192, 256, 320, 480, 640];
+        const started = Date.now();
+        // JDT commonly writes 0.5–0.8 seconds after a save. Keep targeted checks
+        // responsive through that interval, then back off. No timer remains at idle.
+        const delays = pending.size ? [...Array<number>(220).fill(5), 24, 48, 96, 160, 320, 640, 1000]
+            : [5, 12, 24, 48, 96, 160, 320];
         for (const delay of delays) {
             await pause(delay);
             if (disposed || epoch !== ticket) return;
@@ -73,15 +77,21 @@ export function observeOutputs(model: IdeModel, changed: () => void, report: (me
             if (!fingerprints.some(([file, value]) => seen.get(file) !== value)) {
                 pending.clear(); changes.clear(); return;
             }
-            await pause(8);
+            await pause(4);
             if (disposed || epoch !== ticket) return;
             if ((await Promise.all(fingerprints.map(async ([file, value]) => await stamp(file) !== value))).some(Boolean)) continue;
             const name = selected();
             if (!name) return;
             try {
                 await checkOutput(model, name);
+                const selectedFile = await outputFor(model, name);
+                const selectedBytes = selectedFile && await fs.readFile(selectedFile);
                 for (const [file, value] of fingerprints) {
                     if (!value || !file.endsWith('.class')) continue;
+                    const root = model.outputs.find(dir => isWorkspaceFile(file, dir));
+                    if (!root) continue;
+                    const changedType = path.relative(root, file).slice(0, -6).split(path.sep).join('/');
+                    if (file !== selectedFile && !selectedBytes?.includes(changedType)) continue;
                     const bytes = await fs.readFile(file);
                     if (bytes.length < 10 || bytes.readUInt32BE() !== 0xcafebabe) throw Error('Incomplete class file');
                     if (bytes.includes('Unresolved compilation problem')) throw Error('Fix compilation errors in ' + path.basename(file));
@@ -89,7 +99,7 @@ export function observeOutputs(model: IdeModel, changed: () => void, report: (me
             } catch (error) {
                 if (disposed || epoch !== ticket) return;
                 report((error as Error).message);
-                if (delay < 160) continue;
+                if (Date.now() - started < 1400 && delay < 160) { await pause(50); continue; }
                 pending.clear(); changes.clear(); return;
             }
             if (disposed || epoch !== ticket) return;
