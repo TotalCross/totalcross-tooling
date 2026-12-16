@@ -47,6 +47,7 @@ export class PreviewView implements vscode.Disposable {
     private status = 'Opening Java project…';
     private problem?: 'compilation' | 'reload';
     private readonly listener: vscode.Disposable;
+    private readonly visibility: vscode.Disposable;
 
     constructor(readonly panel: vscode.WebviewPanel, private readonly action: (message: any) => void) {
         const web = panel.webview;
@@ -64,6 +65,10 @@ export class PreviewView implements vscode.Disposable {
                 this.busy = undefined;
                 this.flush();
             } else if (message?.command) this.action(message);
+        });
+        this.visibility = panel.onDidChangeViewState(() => {
+            if (panel.visible) this.flush();
+            else if (this.ready) void web.postMessage({type: 'release-input'});
         });
         web.html = html();
     }
@@ -90,7 +95,7 @@ export class PreviewView implements vscode.Disposable {
     }
 
     private flush(): void {
-        if (!this.ready || this.busy || !this.latest) return;
+        if (!this.ready || this.busy || !this.latest || !this.panel.visible) return;
         const {width, height, rgba} = this.latest;
         const serial = this.busy = this.serial;
         const payload = this.fallback ? {png: png(this.latest)} : {rgba};
@@ -99,7 +104,7 @@ export class PreviewView implements vscode.Disposable {
                 () => { if (this.busy === serial) this.busy = undefined; });
     }
 
-    dispose(): void { this.ready = false; this.latest = undefined; this.listener.dispose(); }
+    dispose(): void { this.ready = false; this.latest = undefined; this.listener.dispose(); this.visibility.dispose(); }
 }
 
 function html(): string {
@@ -143,6 +148,7 @@ function state(value,problem){
 }
 function releaseInput(){for(const code of held)key(code,false,0);held.clear();for(const [id,values] of pointers){api.postMessage({command:'pointer',values:[values[0],values[1],values[2],false]});if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}pointers.clear();canvas.blur();}
 window.addEventListener('message',async ({data:m})=>{
+ if(m.type==='release-input')releaseInput();
  if(m.type==='intent'){
    revision=m.revision;
    if(document.getElementById('stale').hidden)state('waiting');
