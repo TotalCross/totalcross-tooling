@@ -11,19 +11,24 @@ size limit.
 
 ## Checkpoint
 
-Phase C.1 is active. Follow [08W](../plans/unified-tooling-preview/08w-phase-c1.md). Read [08V](../plans/unified-tooling-preview/08v-phase-c.md),
-[measured evidence](../evidence/unified-tooling-preview-08v.md) and the
-[updated manifest](../reports/unified-tooling-preview-pre-ir-beta-1-manifest.json).
+2026-12-16. Phase C.1 is at the approval gate. Read [08W](../plans/unified-tooling-preview/08w-phase-c1.md),
+[verification](../evidence/unified-tooling-preview-08w.md) and the
+[local manifest](../reports/unified-tooling-preview-pre-ir-beta-1-manifest.json).
 Resume in $HOME/repos/totalcross-recovery-ab/phase-c on
-release/0.1.0-beta.1-phase-c. Preview 5 (fddfa1c194a7247ea538a41f161927aee72281ed) is available in
-../deliveries with four examples. Read [08W evidence](../evidence/unified-tooling-preview-08w.md).
-The approved control source is
-ff46aba891ea345916c1fab4476949b3cfd15dab. Use preview 4 in ../deliveries,
-stage-h and verified-results.json in ../phase-c-evidence. The maintainer approved preview 4 on clean Insiders with Red Hat Java.
-Keep that performance and clarify stale content. The server license acceptance was specific to isolated testing.
-Do not publish, rewrite history or start Phase D. The remaining release
-gates are hygiene, cold startup, UI and platform verification, native
-packaging and channel trust. Earlier 08R qualification is historical.
+release/0.1.0-beta.1-phase-c. Executable 94160423955232efea7b5ec4e3946ff3865bda3a,
+manifest dddfc35b3d7d3fde27062b5404b8067416fc8272. Later documentation
+commits do not change the executable. Use ../deliveries/totalcross-vscode-0.1.0-preview.7.md
+and examples-7. Use ../phase-c1-evidence/{paired.json,metrics.json,verified-results.json,stage-c2}.
+Keep evidence and profiles private. Server license approval is for isolated testing.
+
+Preview 4 was approved by the maintainer on clean Insiders with Red Hat.
+Preserve it as the control. Keep iterations 1 through 6 quarantined because
+of the fixed generator value. Confirm intended use with the issuer and
+rotate or revoke if operational. Red Hat Standard remains the integrated
+beta path. Keep the other provider and adaptive observer worktrees isolated.
+Verify native launch, target hosts, pointer latency, UI and channel trust
+before publication. No remote action, history rewrite, cleanup or Phase D
+is authorized. The following checkpoints are historical.
 
 ## Historical checkpoint
 
