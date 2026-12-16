@@ -64,7 +64,11 @@ public class TotalCrossPlugin implements Plugin<Project> {
         });
         project.getTasks().named("assemble").configure(task -> task.dependsOn(packageTask));
         var modelTask = project.getTasks().register("totalcrossProjectModel", ProjectModelTask.class);
-        modelTask.configure(task -> task.dependsOn("classes"));
+        modelTask.configure(task -> {
+            // Project dependencies can compile against classes but run from JARs.
+            task.dependsOn("classes", runtimeClasspath);
+            task.getOutputs().upToDateWhen(ignored -> false);
+        });
         var previewTask = project.getTasks().register("totalcrossPreview", TotalCrossPreviewTask.class, task -> {
             task.dependsOn(modelTask);
             task.getApplicationClass().convention(extension.getApplicationName());

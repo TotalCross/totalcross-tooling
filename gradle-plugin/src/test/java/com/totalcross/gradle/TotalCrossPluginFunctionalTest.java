@@ -109,13 +109,17 @@ class TotalCrossPluginFunctionalTest {
         Files.createDirectories(projectDirectory.resolve("src/main/java/example"));
         Files.writeString(projectDirectory.resolve("src/main/java/example/App.java"),
                 "package example; public class App { }\n");
-        Files.writeString(projectDirectory.resolve("settings.gradle"), "rootProject.name = 'App'\n");
-        Files.writeString(projectDirectory.resolve("build.gradle"), "plugins { id 'com.totalcross.application' }\n");
+        Files.writeString(projectDirectory.resolve("settings.gradle"), "rootProject.name = 'App'\ninclude 'model'\n");
+        Files.createDirectories(projectDirectory.resolve("model"));
+        Files.writeString(projectDirectory.resolve("model/build.gradle"), "plugins { id 'java-library' }\n");
+        Files.writeString(projectDirectory.resolve("build.gradle"), "plugins { id 'com.totalcross.application' }\n"
+                + "dependencies { implementation project(':model') }\n");
 
         var result = GradleRunner.create().withProjectDir(projectDirectory.toFile()).withPluginClasspath()
                 .withArguments("totalcrossPreview", "-Ptotalcross-preview.noLaunch=true", "--stacktrace").build();
 
         assertTrue(result.getOutput().contains("TotalCross preview session ready"));
+        assertTrue(Files.isRegularFile(projectDirectory.resolve("model/build/libs/model.jar")));
         assertTrue(Files.isRegularFile(projectDirectory.resolve("build/totalcross/project-model.json")));
         assertTrue(Files.isRegularFile(projectDirectory.resolve("build/totalcross/preview-session.json")));
         String model = Files.readString(projectDirectory.resolve("build/totalcross/project-model.json"));
