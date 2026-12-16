@@ -83,8 +83,17 @@ separate Gradle or Maven installation is not required. Package a project with
     ./gradlew totalcrossPackage
 
 On Windows, use `gradlew.bat totalcrossPackage --console=plain`. Generated
-output is rooted at `build/totalcross`. Existing Maven-only projects remain
-supported and continue to package with `mvn package` and use `target/install`.
+output is rooted at `build/totalcross`. Maven projects use `mvn package`
+and `target/install` when the TotalCross package goal is bound to the package
+phase. Gradle requires the TotalCross application plugin. Use a complete
+project wrapper or make the build tool available on PATH. Select a module
+by opening its source. Dynamic plugin configuration may require a manual
+build.
+
+**Deploy to Device** transfers an existing Linux ARM or ARM64 package over
+SSH. Choose transfer alone or transfer and launch. Verify the device host key.
+Only the launcher, shared libraries and TCZ files are sent. A separate package
+folder can be used without an IDE Java extension or local build system.
 
 ## Migrating a Maven project
 

@@ -48,13 +48,13 @@ export function activate(context: vscode.ExtensionContext) {
 	/**
 	 * Deploy 
 	 */
-	disposable = vscode.commands.registerCommand('extension.deploy', deploy);
+	disposable = vscode.commands.registerCommand('extension.deploy', (uri?: vscode.Uri) => deploy(uri, preview?.sessionRoot));
 	context.subscriptions.push(disposable);
 
 	/**
 	 * Deploy and Run
 	 */
-	disposable = vscode.commands.registerCommand('extension.deployAndRun', deployAndRun);
+	disposable = vscode.commands.registerCommand('extension.deployAndRun', (uri?: vscode.Uri) => deployAndRun(uri, preview?.sessionRoot));
 	context.subscriptions.push(disposable);
 
 	/** Convert a specifically selected legacy workspace folder, including command-palette retries. */

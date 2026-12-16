@@ -5,151 +5,84 @@
  */
 
 import * as vscode from 'vscode';
-import * as path from 'path';
-import {detectProjectLayout, resolveGradleApplicationName} from './project-layout';
+import {createHash} from 'crypto';
+import {linuxPackage, LinuxPackage, possiblyOutdated, transfer} from './linux-package';
+import {commandProject, packageModule} from './packager';
 
-const NodeSsh = require('node-ssh');
-const validators = require('./validators/deployer');
-const fs = require('fs-extra');
-const xmlParser = require('xml-js');
+const {NodeSSH} = require('node-ssh');
 
-async function readPom(pomPath: string): Promise<any> {
-    const contents = await fs.readFile(pomPath, 'utf8');
-    return JSON.parse(xmlParser.xml2json(contents, {compact: true}));
-}
-
-function pomText(value: any): string | undefined {
-    return value && typeof value._text === 'string' ? value._text : undefined;
-}
-
-function mavenApplicationName(pom: any, fallback: string): string {
-    return pomText(pom && pom.project && pom.project.name)
-        || pomText(pom && pom.project && pom.project.artifactId)
-        || fallback;
-}
-
-function quoteForPosixShell(value: string): string {
-    return `'${value.replace(/'/g, `'"'"'`)}'`;
-}
-
-interface DeploymentResult {
-    success: boolean;
-    remoteDirectory?: string;
-    applicationName?: string;
-    username?: string;
-    host?: string;
-    password?: string;
-}
-
-async function deployProject(): Promise<DeploymentResult> {
-    const workspaceFolders = vscode.workspace.workspaceFolders;
-    if (!workspaceFolders) {
-        vscode.window.showErrorMessage('TotalCross project not found in this VS Code instance.');
-        return {success: false};
+async function choosePackage(uri?: vscode.Uri, sessionRoot?: string): Promise<LinuxPackage | undefined> {
+    const direct = uri && await linuxPackage(uri.fsPath);
+    if (direct) return direct;
+    const {project, cancelled} = await commandProject('deploy', uri, sessionRoot);
+    if (cancelled) return;
+    if (project) {
+        const packages = (await Promise.all(project.artifactRoots.map(linuxPackage))).filter((p): p is LinuxPackage => !!p);
+        const selected = packages.length > 1 ? (await vscode.window.showQuickPick(
+            packages.map(pkg => ({label: pkg.name + ' (' + pkg.arch + ')', description: pkg.dir, pkg})),
+            {title: 'Choose a Linux ARM package'}))?.pkg : packages[0];
+        if (packages.length && !selected) return;
+        if (selected && !await possiblyOutdated(selected, project.moduleRoot, project.descriptors)) return selected;
+        const action = await vscode.window.showWarningMessage(selected ?
+            'The Linux ARM package may be out of date.' : 'No complete Linux ARM package found in ' + project.moduleRoot + '.',
+            ...selected ? ['Use Existing Package'] : [], 'Choose Package Folder', 'Package');
+        if (action === 'Use Existing Package') return selected;
+        if (action === 'Package') await packageModule(project);
+        if (action !== 'Choose Package Folder') return;
     }
-    const root = workspaceFolders[0].uri.fsPath;
-    const layout = await detectProjectLayout(root, process.platform);
-    if (layout && layout.buildTool === 'mixed') {
-        vscode.window.showErrorMessage('This project contains both Maven and Gradle build files. Complete or select the migration before deploying.');
-        return {success: false};
-    }
-    if (!layout) {
-        vscode.window.showErrorMessage('No supported TotalCross project found. Expected a Gradle wrapper and build file, or pom.xml.');
-        return {success: false};
-    }
-    if (!(await fs.pathExists(layout.linuxArmInstallDirectory))) {
-        vscode.window.showErrorMessage(`TotalCross Linux ARM output was not found at ${layout.linuxArmInstallDirectory}. Run TotalCross: Package (${layout.packageCommand}) before deploying.`);
-        return {success: false};
-    }
-
-    const fallbackName = path.basename(root);
-    let applicationName: string;
-    if (layout.buildTool === 'gradle') {
-        const resolution = await resolveGradleApplicationName(root, fallbackName);
-        applicationName = resolution.name;
-        if (resolution.warning) {
-            vscode.window.showWarningMessage(resolution.warning);
-        }
-    } else {
-        applicationName = mavenApplicationName(await readPom(path.join(root, 'pom.xml')), fallbackName);
-    }
-
-    const username = await vscode.window.showInputBox({prompt: 'ssh user', validateInput: validators.user});
-    if (!username) { return {success: false}; }
-    const host = await vscode.window.showInputBox({prompt: 'ssh host', validateInput: validators.user});
-    if (!host) { return {success: false}; }
-    const password = await vscode.window.showInputBox({prompt: 'host password', password: true});
-    const remoteDirectory = await vscode.window.showInputBox({
-        prompt: 'app host folder',
-        value: `/home/${username}/${applicationName}`,
-        validateInput: validators.user
-    });
-    if (!remoteDirectory) { return {success: false}; }
-
-    const options = {
-        username,
-        host,
-        password,
-        port: 22,
-        tryKeyboard: true,
-        onKeyboardInteractive: (_name: any, _instructions: any, _language: any, prompts: any, finish: any) => {
-            if (prompts.length > 0 && prompts[0].prompt.toLowerCase().includes('password')) {
-                finish(vscode.window.showInputBox({prompt: 'password', password: true}));
-            }
-        }
-    };
-    return vscode.window.withProgress({
-        location: vscode.ProgressLocation.Notification,
-        title: 'Deploying TotalCross Application...'
-    }, async () => {
-        const ssh = new NodeSsh();
-        try {
-            await ssh.connect(options);
-            const success = await ssh.putDirectory(layout.linuxArmInstallDirectory, remoteDirectory);
-            if (success) {
-                vscode.window.showInformationMessage('TotalCross Application successfully deployed.');
-                return {success, remoteDirectory, applicationName, username, host, password};
-            }
-            vscode.window.showErrorMessage('Unable to upload the TotalCross application.');
-            return {success: false};
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            vscode.window.showErrorMessage(message);
-            return {success: false};
-        } finally {
-            ssh.dispose();
-        }
-    });
+    const folder = await vscode.window.showOpenDialog({title: 'Select a packaged Linux ARM folder',
+        canSelectFiles: false, canSelectFolders: true, canSelectMany: false});
+    if (!folder?.length) return;
+    const pkg = await linuxPackage(folder[0].fsPath);
+    if (!pkg) void vscode.window.showErrorMessage('Select a Linux ARM output folder with one application, its TCZ and matching libtcvm.so.');
+    return pkg;
 }
 
-export async function deploy(): Promise<boolean> {
-    return (await deployProject()).success;
-}
-
-export async function deployAndRun(): Promise<void> {
-    const deployment = await deployProject();
-    if (!deployment.success || !deployment.remoteDirectory || !deployment.applicationName || !deployment.username || !deployment.host) {
-        return;
-    }
-    const output = vscode.window.createOutputChannel('TotalCross Deploy and Run');
-    output.show();
-    const ssh = new NodeSsh();
+export async function deploy(uri?: vscode.Uri, sessionRoot?: string, run = false): Promise<boolean> {
+    if (!vscode.workspace.isTrusted) return false;
+    const pkg = await choosePackage(uri, sessionRoot);
+    if (!pkg) return false;
+    const mode = run ? 'Transfer and Launch' : await vscode.window.showQuickPick(['Transfer Only', 'Transfer and Launch'],
+        {title: 'Deploy ' + pkg.name + ' to Linux ' + pkg.arch + ' over SSH'});
+    if (!mode) return false;
+    const username = await vscode.window.showInputBox({prompt: 'SSH username'});
+    if (!username) return false;
+    const host = await vscode.window.showInputBox({prompt: 'Linux ' + pkg.arch + ' device hostname or IP address'});
+    if (!host) return false;
+    const remote = await vscode.window.showInputBox({prompt: 'Absolute application directory on the device',
+        value: '/home/' + username + '/' + pkg.name,
+        validateInput: text => !/^\/[^\r\n\0]+$/.test(text) || text.split('/').includes('..') ? 'Enter an absolute application path.' : undefined});
+    if (!remote) return false;
+    if (!await vscode.window.showWarningMessage(mode + ' on ' + username + '@' + host + '?',
+        {modal: true, detail: pkg.dir + '\nCopy the launcher, TCZ files and shared libraries to ' + remote +
+            '. Files with matching names will be overwritten.'}, mode)) return false;
+    const password = await vscode.window.showInputBox({prompt: 'SSH password', password: true});
+    if (password === undefined) return false;
+    const ssh = new NodeSSH();
     try {
-        await ssh.connect({username: deployment.username, host: deployment.host, password: deployment.password, port: 22});
-        const command = `cd -- ${quoteForPosixShell(deployment.remoteDirectory)} && export DISPLAY=:0 && chmod +x -- ${quoteForPosixShell(deployment.applicationName)} && ./${quoteForPosixShell(deployment.applicationName)}`;
-        const result = await ssh.execCommand(command, {
-            onStdout(chunk: any) {
-                output.appendLine(chunk.toString('utf8'));
+        await ssh.connect({username, host, password, port: 22, tryKeyboard: true,
+            hostVerifier(key: Buffer, verify: (ok: boolean) => void) {
+                const digest = createHash('sha256').update(key).digest('base64').replace(/=+$/, '');
+                void vscode.window.showWarningMessage('Verify the SSH host key for ' + host,
+                    {modal: true, detail: 'Compare this fingerprint with the device before connecting.\nSHA256:' + digest},
+                    'Trust Once').then(choice => verify(choice === 'Trust Once'), () => verify(false));
             },
-            onStderr(chunk: any) {
-                output.appendLine(chunk.toString('utf8'));
-            }
-        });
-        output.appendLine('exit code: ' + result.code);
-    } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        vscode.window.showErrorMessage(message);
-    } finally {
-        ssh.dispose();
-    }
+            onKeyboardInteractive(_name: string, _instructions: string, _language: string,
+                                  prompts: {prompt: string}[], finish: (answers: string[]) => void) {
+                finish(prompts.length === 1 && /password/i.test(prompts[0].prompt) ? [password] : []);
+            }});
+        if (!await transfer(ssh, pkg, remote, mode === 'Transfer and Launch')) {
+            void vscode.window.showErrorMessage('Transfer completed, but the remote application exited unsuccessfully.');
+            return false;
+        }
+        void vscode.window.showInformationMessage(mode + ' completed for ' + pkg.name + '.');
+        return true;
+    } catch {
+        void vscode.window.showErrorMessage('SSH deployment failed. Check the device, credentials and destination permissions.');
+        return false;
+    } finally { ssh.dispose(); }
+}
+
+export async function deployAndRun(uri?: vscode.Uri, sessionRoot?: string): Promise<void> {
+    await deploy(uri, sessionRoot, true);
 }
