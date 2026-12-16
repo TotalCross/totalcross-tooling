@@ -114,7 +114,6 @@ public abstract class TotalCrossPreviewTask extends DefaultTask {
         command.add(java);
         command.addAll(List.of("-cp", ToolingCli.runtimeClasspath(), ToolingCli.class.getName(), mode,
             "--model", frame.resolveSibling("project-model.json").toString(), "--jdk-path", toolingJdk.toString(),
-            "--config", frame.getParent().getParent().resolve("totalcross-preview.json").toString(),
             "--frame-file", frame.toString(), "--control-file", control.toString()));
         return List.copyOf(command);
     }
