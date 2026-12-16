@@ -19,10 +19,13 @@ import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.*;
+import org.gradle.work.DisableCachingByDefault;
 
+@DisableCachingByDefault(because = "Preview starts and tracks an external process")
 public abstract class TotalCrossPreviewTask extends DefaultTask {
     @OutputFile public abstract RegularFileProperty getSessionFile();
-    @InputFiles public abstract ConfigurableFileCollection getWatchedInputs();
+    @InputFiles @PathSensitive(PathSensitivity.RELATIVE)
+    public abstract ConfigurableFileCollection getWatchedInputs();
     @Optional @InputDirectory @PathSensitive(PathSensitivity.ABSOLUTE)
     public abstract org.gradle.api.file.DirectoryProperty getJdkPath();
     private final Property<String> applicationClass;
