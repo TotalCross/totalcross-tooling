@@ -43,6 +43,7 @@ export async function showMigrationReminderIfNeeded(
 ): Promise<void> {
     const folders = vscode.workspace.workspaceFolders || [];
     for (const folder of folders) {
+        if (!vscode.workspace.getConfiguration('totalcross', folder.uri).get('suggestGradleConversion', false)) continue;
         let classification;
         try {
             classification = await classifyProject(folder.uri.fsPath);

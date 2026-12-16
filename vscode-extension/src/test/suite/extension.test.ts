@@ -27,3 +27,21 @@ suite('Extension Test Suite', () => {
 		}
 	});
 });
+
+suite('Command palette', () => {
+    test('retains aliases and shows only contextual actions', () => {
+        const manifest = vscode.extensions.getExtension('TotalCross.vscode-totalcross')!.packageJSON;
+        const palette = manifest.contributes.menus.commandPalette as {command: string; when: string}[];
+        const rules = new Map(palette.map(entry => [entry.command, entry.when]));
+        assert.strictEqual(rules.size, manifest.contributes.commands.length);
+        for (const alias of ['extension.run', 'extension.previewReload', 'totalcross.previewRefresh',
+            'extension.deployAndRun', 'extension.enableMavenConversionReminder']) {
+            assert.strictEqual(rules.get(alias), 'false');
+        }
+        assert.strictEqual(rules.get('extension.previewStop'), 'totalcross.previewActive');
+        assert.ok(rules.get('extension.convertMavenProjectToGradle')?.includes('totalcross.canConvertMaven'));
+        const properties = manifest.contributes.configuration.properties;
+        assert.strictEqual(properties['totalcross.suggestGradleConversion'].default, false);
+        assert.strictEqual(properties['totalcross.livePreview.framePollInterval'], undefined);
+    });
+});

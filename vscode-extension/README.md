@@ -26,19 +26,11 @@ currently intended for Linux ARM targets reached over SSH.
 
 ## Use
 
-Open the Command Palette (`F1` or `Cmd+Shift+P`) and select one of these
-commands:
-
-- `TotalCross: Create new Project`
-- `TotalCross: Package`
-- `TotalCross: Deploy`
-- `TotalCross: Deploy&Run`
-- `TotalCross: Convert Maven Project to Gradle`
-- `TotalCross: Preview`
-- `TotalCross: Reload Preview`
-- `TotalCross: Stop Preview`
-- `TotalCross: Select Preview MainWindow`
-- `TotalCross: Open Preview Config`
+In a trusted workspace, use **TotalCross: Preview**, **Package**,
+**Deploy to Device** or **Create New Project**. **Stop Preview** appears
+during a session. The preview toolbar includes refresh, build, configuration,
+MainWindow selection and diagnostics. Existing command IDs remain available
+to keybindings. The old Run command is a Preview alias.
 
 ## Live Preview
 
@@ -96,11 +88,10 @@ supported and continue to package with `mvn package` and use `target/install`.
 
 ## Migrating a Maven project
 
-When a workspace root contains a TotalCross `pom.xml` and no root Gradle build
-files, the extension asks in English whether to convert it. The only actions
-are `Convert Now` and `Remind Me Tomorrow`. Dismissing the notification has the
-same effect as the reminder action: that workspace is not prompted again for
-exactly 24 hours. Other workspace folders have independent reminders.
+Use **TotalCross: Convert Maven Project to Gradle** in an eligible project
+and confirm the operation. Maven remains supported. Suggestions on workspace
+open are off by default. Enable `totalcross.suggestGradleConversion` to opt in.
+Dismissing the suggestion defers it for 24 hours in that workspace folder.
 
 `Convert Now` reads the TotalCross SDK and plugin configuration from the POM,
 creates a marked Groovy Gradle project and Wrapper, and runs `./gradlew tasks
