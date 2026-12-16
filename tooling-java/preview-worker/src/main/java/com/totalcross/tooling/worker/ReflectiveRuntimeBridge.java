@@ -169,15 +169,23 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
   private void renderFence(Object launcher) throws ReflectiveOperationException {
     Field eventLoopField = findField(launcher.getClass(), "eventLoop");
     if (!eventLoopField.trySetAccessible()) throw new IllegalAccessException("SDK event loop is inaccessible");
-    Object eventLoop = eventLoopField.get(launcher);
+    // SDK 7.3.0 exposes a facade. Its nested runtime owns the screen and event loop.
+    if (eventLoopField.get(launcher) == null) {
+      Field delegate = findField(launcher.getClass(), "launcher");
+      if (!delegate.trySetAccessible()) throw new IllegalAccessException("SDK runtime is inaccessible");
+      launcher = delegate.get(launcher);
+    }
+    final Object screen = launcher;
+    Object eventLoop = eventLoopField.get(screen);
     Method updateScreen = launcher.getClass().getMethod("updateScreen");
+    Method repaint = Class.forName("totalcross.ui.Window", false, applicationLoader).getMethod("repaintActiveWindows");
     Runnable render = () -> {
       synchronized (fenceMonitor) {
         fencedFrame = null;
         fenceThread = Thread.currentThread();
         collectingFenceFrame = true;
       }
-      try { updateScreen.invoke(launcher); }
+      try { repaint.invoke(null); updateScreen.invoke(screen); }
       catch (ReflectiveOperationException e) { throw commandFailure("SDK render failed", e); }
       finally {
         synchronized (fenceMonitor) {
