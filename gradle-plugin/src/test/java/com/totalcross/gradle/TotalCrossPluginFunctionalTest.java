@@ -213,7 +213,7 @@ class TotalCrossPluginFunctionalTest {
 
         String java = System.getProperty("os.name", "").toLowerCase().contains("win") ? "java.exe" : "java";
         assertEquals(selectedJdk.resolve("bin").resolve(java).toString(), command.get(0));
-        assertTrue(command.contains("-Djava.awt.headless=true"));
+        assertFalse(command.contains("-Djava.awt.headless=true"));
         assertTrue(command.contains("preview"));
         List<String> run = TotalCrossPreviewTask.previewCommand(selectedJdk, "run",
                 Path.of("/tmp/frame.png"), Path.of("/tmp/control.txt"));

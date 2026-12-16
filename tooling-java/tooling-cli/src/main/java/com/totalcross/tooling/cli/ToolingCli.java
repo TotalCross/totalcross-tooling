@@ -66,7 +66,7 @@ public final class ToolingCli {
     if ("convert-project".equals(args[0])) { ConvertProjectCommand.execute(args); return; }
     if ("stop".equals(args[0])) { stop(args); return; }
     if (!List.of("preview", "run").contains(args[0])) throw new IllegalArgumentException("unknown command: " + args[0]);
-    boolean runWindow = "run".equals(args[0]);
+    boolean runWindow = "run".equals(args[0]) || !GraphicsEnvironment.isHeadless();
     Path session = optionPath(args, "--session", null);
     Path modelFile = optionPath(args, "--model", session == null ? null : session.resolveSibling("project-model.json"));
     ProjectModel model = readProjectModel(modelFile);
@@ -348,6 +348,9 @@ public final class ToolingCli {
     private volatile boolean running = true;
     private int consumed;
     private Thread thread;
+    private Thread dispatcher;
+    private final java.util.concurrent.BlockingQueue<String> pending =
+        new java.util.concurrent.ArrayBlockingQueue<>(64);
 
     ControlLoop(PreviewReloadCoordinator coordinator, Path file, ReloadHandler reload, ShowHandler show,
         java.util.function.Consumer<String> errors) throws IOException {
@@ -366,16 +369,47 @@ public final class ToolingCli {
       thread = new Thread(this::poll, "totalcross-preview-control");
       thread.setDaemon(true);
       thread.start();
+      dispatcher = new Thread(this::dispatchLoop, "totalcross-preview-control-dispatch");
+      dispatcher.setDaemon(true);
+      dispatcher.start();
     }
 
     private void poll() {
       while (running) {
         try {
           List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-          while (consumed < lines.size()) dispatch(lines.get(consumed++));
+          while (consumed < lines.size()) {
+            String command = lines.get(consumed++);
+            if (!pending.offer(command)) {
+              if (isReplaceable(command)) {
+                pending.poll();
+                pending.offer(command);
+              } else {
+                errors.accept("preview control queue is full; command was rejected");
+              }
+            }
+          }
           // Keep editor selection responsive while avoiding a busy loop over
           // the append-only control file.
           Thread.sleep(50);
+        } catch (InterruptedException interrupted) {
+          Thread.currentThread().interrupt();
+          return;
+        } catch (Exception failure) {
+          errors.accept(failure.getMessage() == null ? failure.getClass().getName() : failure.getMessage());
+        }
+      }
+    }
+
+    private static boolean isReplaceable(String command) {
+      return command.startsWith("resize,") || command.startsWith("pointer,") || command.startsWith("key,");
+    }
+
+    private void dispatchLoop() {
+      while (running) {
+        try {
+          String command = pending.take();
+          dispatch(command);
         } catch (InterruptedException interrupted) {
           Thread.currentThread().interrupt();
           return;
@@ -410,6 +444,7 @@ public final class ToolingCli {
     @Override public void close() {
       running = false;
       if (thread != null) thread.interrupt();
+      if (dispatcher != null) dispatcher.interrupt();
     }
   }
 }

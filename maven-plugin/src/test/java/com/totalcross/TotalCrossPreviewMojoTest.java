@@ -35,7 +35,7 @@ class TotalCrossPreviewMojoTest {
 
         String java = System.getProperty("os.name", "").toLowerCase().contains("win") ? "java.exe" : "java";
         assertEquals(selectedJdk.resolve("bin").resolve(java).toString(), command.get(0));
-        assertTrue(command.contains("-Djava.awt.headless=true"));
+        assertFalse(command.contains("-Djava.awt.headless=true"));
         assertTrue(command.contains("preview"));
         assertEquals("run", new TotalCrossRunMojo().commandName());
         assertFalse(TotalCrossPreviewMojo.previewCommand(selectedJdk, "run",
