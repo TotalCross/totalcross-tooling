@@ -11,9 +11,17 @@ size limit.
 
 ## Checkpoint
 
-Phase C authorized locally. Follow [08V](../plans/unified-tooling-preview/08v-phase-c.md)
-and its private evidence. Preview 1 is delivered for personal evaluation.
-Do not publish, rewrite history or start Phase D. Prior 08R evidence is historical.
+Phase C is at the local approval gate. Read [08V](../plans/unified-tooling-preview/08v-phase-c.md),
+[measured evidence](../evidence/unified-tooling-preview-08v.md) and the
+[updated manifest](../reports/unified-tooling-preview-pre-ir-beta-1-manifest.json).
+Resume in $HOME/repos/totalcross-recovery-ab/phase-c on
+release/0.1.0-beta.1-phase-c. Final executable source is
+ff46aba891ea345916c1fab4476949b3cfd15dab. Use preview 4 in ../deliveries,
+stage-h and verified-results.json in ../phase-c-evidence. No user product
+feedback yet. The server license acceptance was specific to isolated testing.
+Do not publish, rewrite history or start Phase D. The remaining release
+gates are hygiene, cold startup, UI and platform verification, native
+packaging and channel trust. Earlier 08R qualification is historical.
 
 ## Historical checkpoint
 

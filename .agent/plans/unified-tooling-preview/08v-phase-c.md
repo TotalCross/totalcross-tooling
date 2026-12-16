@@ -15,9 +15,9 @@ save and see the compiled result without an extra Tooling compiler.
 - [x] 2026-12-16 05:33 UTC Verify release 3f1886618a7d7c7104d20ea355522f1e67c60880
   and independent 08S, 08T and 08U evidence. Check the Central SDK digest.
 - [x] C1 Test the packaged extension and companion in isolated VS Code.
-- [ ] C2 Measure real presentation, failures, replacement and retention.
-- [ ] C3 Qualify standalone adapters and isolated deployment.
-- [ ] C4 Inspect staged consumers, distribution and remaining platform gaps.
+- [x] C2 Measure real presentation, failures, replacement and retention.
+- [x] C3 Qualify standalone adapters and isolated deployment.
+- [x] C4 Inspect staged consumers, distribution and remaining platform gaps.
 
 ## Context and Orientation
 
@@ -77,11 +77,9 @@ Gradle Build Server default requires explicit builds in the 08U controls.
 
 ## Outcomes & Retrospective
 
-Baseline verified. Implementation and qualification are in progress.
+Local implementation and available checks are complete. Public release is blocked.
 
-## Editorial Report
-
-Reconcile measured outcomes and unsupported claims before final approval.
+## Execution history
 
 Revision 1. Start the authorized implementation from the release baseline.
 
@@ -140,3 +138,70 @@ The external multi-project fixture found an absent runtime JAR, corrected
 in 36130ce. A rebuilt JAR additionally needs a new session loader. Verify
 with X/logs/more-h, jar12, mv12 and gr12. Supersede the local 08R manifest
 only after checking the companion against stage-h. Leave 08R evidence intact.
+
+### 2026-12-16 06:30 UTC — local approval gate
+
+Use [08V evidence](../../evidence/unified-tooling-preview-08v.md) for commands,
+test scope and limits. Delivery 4 from ff46aba891ea345916c1fab4476949b3cfd15dab
+has SHA-256 9511b1fb6dc7c7f5056e62f4e2b21d7912997173868adbb2a48d2c35cb840011.
+Companion 401f0af91371375cfc6e9d8e7509878225abb635bc5d9eb21b189e5d1942b0d6
+matches stage-h. The owner was notified. No product feedback yet.
+Phase D is on hold. Follow the gate sequence in the evidence only with
+explicit authorization. Do not use the older 08R hashes.
+
+## Editorial Report
+
+### Editorial Summary
+
+The local candidate consumes existing Java builds and presents compiled
+output in an installed VS Code webview. Standalone plugins share the runtime.
+
+### Original Plan versus Actual Outcome
+
+Four packages enabled early testing and incremental correction. Local
+headless qualification was possible. Native and graphical checks remain open.
+
+### What Changed
+
+The extension owns editor intent. A persistent worker streams binary
+frames. Maven and Gradle react to external output. Deployment is isolated.
+
+### Decisions and Trade-offs
+
+Preserve the existing compiler and SDK ownership. A new session costs more
+than ordinary selection but avoids unsafe MainWindow and archive reuse.
+
+### Unexpected Problems and Discoveries
+
+A model can resolve after an editor change. A Gradle compile can succeed
+without generating the JAR named in the runtime classpath. Both reproduced.
+
+### Validation and Measurable Results
+
+The final package passed 38 tests per installed suite. Thirty measured
+saves reached the canvas in 732.1 ms median, including 710.5 ms to output.
+The median after output was 20.9 ms. See the linked evidence for scope.
+
+### Useful Evidence and Examples
+
+Use X/final13, X/logs/more-h and the examples-4 directory beside the VSIX.
+The private workspace contains raw timing and recovery evidence.
+
+### Limitations, Remaining Work, and Open Questions
+
+Cold project resolution, broader UI coverage, platform testing, signing,
+native packages and authorized sanitization remain release gates.
+
+### Possible Article Angles
+
+Measure a visible update from the final save through compiler and renderer.
+
+### Suggested Narrative
+
+Follow one edit from the editor to changed bytecode and a distinct pixel.
+Explain the gap between isolated rendering and a fresh project import.
+
+### Claims Requiring Human Review
+
+Avoid universal performance, security, platform or leak-freedom claims.
+The owner must approve Phase D and review unresolved public release risks.
