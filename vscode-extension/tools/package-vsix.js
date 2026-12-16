@@ -64,7 +64,7 @@ async function buildCompanion(extensionRoot) {
 }
 
 async function pruneDependencyTests(root) {
-    const excluded = new Set(['test', 'tests', '__tests__', 'fixtures']);
+    const excluded = new Set(['test', 'tests', '__tests__', 'fixtures', 'examples', '.github']);
     async function visit(directory) {
         for (const entry of await fs.readdir(directory, {withFileTypes: true})) {
             const target = path.join(directory, entry.name);
@@ -76,6 +76,27 @@ async function pruneDependencyTests(root) {
         }
     }
     await visit(root);
+}
+
+async function pruneExtensionOutput(extensionRoot) {
+    const output = path.join(extensionRoot, 'out');
+    const source = path.join(ROOT, 'src');
+    await fs.rm(path.join(output, 'test'), {recursive: true, force: true});
+    for (const relative of await filesBelow(output)) {
+        const target = path.join(output, relative);
+        if (relative.endsWith('.map')) {
+            await fs.rm(target, {force: true});
+            continue;
+        }
+        if (relative.endsWith('.js')) {
+            const sourceFile = path.join(source, relative.replace(/\.js$/, '.ts'));
+            if (!(await present(sourceFile))) { await fs.rm(target, {force: true}); }
+            else {
+                const contents = await fs.readFile(target, 'utf8');
+                await fs.writeFile(target, contents.replace(/^\s*\/\/# sourceMappingURL=.*(?:\r?\n|$)/gm, ''));
+            }
+        }
+    }
 }
 
 async function filesBelow(root, relative = '') {
@@ -111,7 +132,7 @@ async function main() {
         ]) {
             await copy(path.join(ROOT, source), path.join(extensionRoot, target));
         }
-        await fs.rm(path.join(extensionRoot, 'out', 'test'), {recursive: true, force: true});
+        await pruneExtensionOutput(extensionRoot);
         const copied = new Set();
         for (const dependency of Object.keys(extension.dependencies || {}).sort()) {
             await copyRuntimePackage(dependency, ROOT, extensionRoot, copied);

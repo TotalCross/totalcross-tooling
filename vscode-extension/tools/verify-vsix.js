@@ -25,11 +25,19 @@ const required = [
     'extension/node_modules/fs-extra/package.json',
     'extension/node_modules/jsonfile/package.json',
     'extension/node_modules/node-ssh/package.json',
-    'extension/node_modules/xml-js/package.json'
+    'extension/node_modules/xml-js/package.json',
+    'extension/node_modules/ssh2/lib/protocol/constants.js',
+    'extension/node_modules/ssh2/LICENSE',
+    'extension/node_modules/node-ssh/LICENSE.md',
+    'extension/node_modules/asn1/LICENSE',
+    'extension/node_modules/bcrypt-pbkdf/LICENSE'
 ];
 const forbidden = [
     /^extension\/(?:src|tests|\.vscode|\.vscode-test|\.github|\.agent)\//,
     /^extension\/out\/test\//,
+    /^extension\/out\/.*\.map$/,
+    /^extension\/node_modules\/(?:@[^/]+\/)?[^/]+\/(?:examples|test|tests|__tests__|fixtures|\.github)\//,
+    /(?:^|\/)child_process\/package\.json$/,
     /(?:^|\/)(?:id_rsa|id_ed25519|private[-_]?key|credentials?)(?:\.|$)/i,
     /\.(?:pem|p12|pfx|key)$/i
 ];
@@ -38,4 +46,4 @@ const unexpected = Array.from(entries).filter((entry) => forbidden.some((pattern
 if (missing.length || unexpected.length) {
     throw new Error(`Invalid VSIX contents: missing=${missing.join(',') || 'none'} unexpected=${unexpected.join(',') || 'none'}`);
 }
-console.log(`VSIX verified: ${required.length} required runtime/license entries; no source, tests, or private keys.`);
+console.log(`VSIX verified: ${required.length} required runtime/license entries; no source maps, test fixtures, or private-key files.`);

@@ -47,12 +47,21 @@ workers.
 
 ## Live Preview
 
+Preview is built into the extension: `TotalCross: Preview` opens a VS Code
+webview beside the editor and starts the project's authenticated Java preview
+worker. It does not require a separate preview server or browser tab.
+The panel displays rendered frames and preview status in the editor, and closes
+its worker process when the panel is closed.
+
 Preview renders the compiled class selected in the active Java editor. The
 source must be inside the selected workspace, have a top-level class, and have
 an emitted `.class` file. The worker accepts `totalcross.ui.MainWindow`,
 `Container`, and `Control` targets. An uncompiled or incompatible class clears
 the panel and leaves the previous healthy worker untouched while the candidate
-is rejected. After a successful build, the active class is presented again.
+is rejected. Preview observes Java output produced by the IDE; it does not
+start a compiler on save. Choose `totalcross.livePreview.compilationMode` as
+`auto`, `continuous`, or `manual` to control when output changes refresh the
+panel. `Reload Preview` requests a fresh presentation/build check.
 
 The project-owned `totalcross-preview.json` contains the canonical fields below;
 unknown fields are preserved when the extension edits the file:
