@@ -118,3 +118,25 @@ historical comparisons. The recovered implementation is in c-deploy.
 Review c-sdk731 results independently. Run C2 from X with ../py/bin/python
 bench.py timing1 mv 240 24. Keep separate the server model, editor event,
 compiler, output observation and canvas times.
+
+### 2026-12-16 06:22 UTC — integration and regression checks
+
+- [x] C2 Measure 205 source edits with a persistent worker, sample JFR,
+  verify actual pointer-to-canvas timings, slow consumers and viewport changes.
+- [x] C3 Verify Maven, Gradle, TCZ and negative deployment paths on this host.
+- [x] C4 Stage candidates, check both markers and catalog, run Invoker and
+  installed VSIX suites. Graphical and cross-platform gates remain open.
+
+Preview 2 came from 014ec54b74c85bed8b8a448b59dd2853e1c4ec49, SHA-256
+22258e323aa1cf420286b5e4ab4e1a84af6e4d387675713c142951c884d5b42c.
+Preview 3 came from f022e6587c03f996012128f9ea51e7203cf46a41, SHA-256
+1017c3365c2f7e6661f6d4658433625b5123a00d62ab23d8d7a0c47639b8ab90.
+Both carry companion dedd8671ba437967c436745857b0d4a7af1e3f3e6af6c0f37dc3cb2b47392a83.
+Use the preview.1 filename pattern with 2 or 3. Both deliveries announced.
+No product feedback received. X/mv8 holds long-run data. Use X/final9
+pointer events instead of the clicks timed before dismissing browser UI.
+A switch during Java discovery was lost in final9 and passed in mv10.
+The external multi-project fixture found an absent runtime JAR, corrected
+in 36130ce. A rebuilt JAR additionally needs a new session loader. Verify
+with X/logs/more-h, jar12, mv12 and gr12. Supersede the local 08R manifest
+only after checking the companion against stage-h. Leave 08R evidence intact.
