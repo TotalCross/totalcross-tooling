@@ -10,6 +10,19 @@ import tc.simulator.Launcher;
 
 class ReflectiveRuntimeBridgeTest {
   @Test
+  void publicSessionShowHasPriorityAndAnExecutionFailureDoesNotRetry() {
+    ReflectiveRuntimeBridge bridge = new ReflectiveRuntimeBridge(getClass().getClassLoader());
+    bridge.start("future", new String[0], ignored -> { });
+    bridge.show("previewfixture.PreviewControl");
+    assertEquals("previewfixture.PreviewControl", tc.preview.PreviewBootstrap.FutureSession.called);
+    IllegalStateException failure = assertThrows(IllegalStateException.class,
+        () -> bridge.show("previewfixture.PreviewContainer"));
+    assertTrue(failure.getMessage().contains("rejected"));
+    assertEquals("", Launcher.last.action);
+    bridge.close();
+  }
+
+  @Test
   void presentsEachSupportedTotalCrossUiType() {
     ReflectiveRuntimeBridge bridge = new ReflectiveRuntimeBridge(getClass().getClassLoader());
     List<com.totalcross.tooling.protocol.FrameData> frames = new ArrayList<>();

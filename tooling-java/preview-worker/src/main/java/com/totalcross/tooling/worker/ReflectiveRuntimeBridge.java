@@ -16,6 +16,15 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
   private ClassLoader applicationLoader;
   private ClassLoader selectedLoader;
   private Object session;
+  private Object launcher;
+  private Method publicShow;
+  private Method showContainer;
+  private Method showControl;
+  private Object eventLoop;
+  private Object screen;
+  private Method repaint;
+  private Method updateScreen;
+  private Method invokeLoop;
   private WorkerRuntime.FrameSink frameSink;
   private final Object fenceMonitor = new Object();
   private boolean collectingFenceFrame;
@@ -47,7 +56,10 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
           });
       Method start = bootstrapType.getMethod("start", String.class, String[].class, ClassLoader.class, sinkType);
       session = start.invoke(null, mainClass, args == null ? new String[0] : args.clone(), applicationLoader, frameSink);
-      renderFence(simulatorLauncher());
+      try { publicShow = session.getClass().getMethod("show", String.class); }
+      catch (NoSuchMethodException absent) { publicShow = null; }
+      bindSimulator();
+      renderFence();
     } catch (ReflectiveOperationException e) {
       throw commandFailure("unable to start TotalCross preview session", e);
     }
@@ -102,6 +114,15 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
 
   public void show(String className) {
     if (session == null) throw new IllegalStateException("preview session has not started");
+    if (publicShow != null) {
+      try {
+        publicShow.invoke(session, className);
+        renderFence();
+        return;
+      } catch (ReflectiveOperationException failure) {
+        throw commandFailure("public PreviewSession.show failed", failure);
+      }
+    }
     ClassLoader nextLoader = newApplicationLoader();
     try {
       Class<?> selectedType = Class.forName(className, false, nextLoader);
@@ -109,41 +130,28 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
       Class<?> containerType = Class.forName("totalcross.ui.Container", false, applicationLoader);
       Class<?> controlType = Class.forName("totalcross.ui.Control", false, applicationLoader);
       if (mainWindowType.isAssignableFrom(selectedType)) {
-        closeLoader(nextLoader);
         throw new IllegalStateException("MAIN_WINDOW: selected class is a MainWindow");
       }
       if (!controlType.isAssignableFrom(selectedType)) {
-        closeLoader(nextLoader);
         throw new IllegalArgumentException(className + " is not a TotalCross MainWindow, Container, or Control");
       }
       Constructor<?> constructor;
       try {
         constructor = selectedType.getDeclaredConstructor();
       } catch (NoSuchMethodException error) {
-        closeLoader(nextLoader);
         throw new IllegalArgumentException(className + " does not have a no-argument constructor", error);
       }
       if (!constructor.canAccess(null)) {
-        closeLoader(nextLoader);
         throw new IllegalArgumentException(className + " does not have an accessible no-argument constructor");
       }
-      Object launcher = simulatorLauncher();
-      boolean container = containerType.isAssignableFrom(selectedType);
-      Method showMethod;
-      try {
-        showMethod = launcher.getClass().getMethod(container ? "showContainer" : "showControl",
-            container ? containerType : controlType);
-      } catch (NoSuchMethodException missing) {
-        closeLoader(nextLoader);
-        throw new IllegalStateException("SHOW_UNSUPPORTED: SDK has no public preview show API", missing);
-      }
+      Method showMethod = containerType.isAssignableFrom(selectedType) ? showContainer : showControl;
       Object selected = constructor.newInstance();
       try {
         showMethod.invoke(launcher, selected);
       } catch (InvocationTargetException executionFailure) {
         throw commandFailure("public TotalCross preview show API failed", executionFailure);
       }
-      renderFence(launcher);
+      renderFence();
       ClassLoader previous = selectedLoader;
       selectedLoader = nextLoader;
       if (previous != null && previous != applicationLoader) closeLoader(previous);
@@ -157,28 +165,45 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
   }
 
   private ClassLoader newApplicationLoader() {
-    return applicationPaths.length > 0 ? new PreviewApplicationClassLoader(applicationPaths, applicationLoader) : applicationLoader;
+    if (applicationPaths.length == 0) return applicationLoader;
+    java.net.URL[] roots = java.util.Arrays.stream(applicationPaths)
+        .filter(url -> "file".equals(url.getProtocol()) && url.getPath().endsWith("/"))
+        .toArray(java.net.URL[]::new);
+    return new PreviewApplicationClassLoader(roots, applicationLoader);
   }
 
   private void renderCurrent() {
     if (session == null) return;
-    try { renderFence(simulatorLauncher()); }
+    try { renderFence(); }
     catch (ReflectiveOperationException e) { throw commandFailure("SDK render fence failed", e); }
   }
 
-  private void renderFence(Object launcher) throws ReflectiveOperationException {
+  // Only the SDK 7.3.0 adapter knows the nested launcher layout.
+  private void bindSimulator() throws ReflectiveOperationException {
+    launcher = simulatorLauncher();
+    if (publicShow == null) {
+      showContainer = launcher.getClass().getMethod("showContainer",
+          Class.forName("totalcross.ui.Container", false, applicationLoader));
+      showControl = launcher.getClass().getMethod("showControl",
+          Class.forName("totalcross.ui.Control", false, applicationLoader));
+    }
+    screen = launcher;
     Field eventLoopField = findField(launcher.getClass(), "eventLoop");
     if (!eventLoopField.trySetAccessible()) throw new IllegalAccessException("SDK event loop is inaccessible");
     // SDK 7.3.0 exposes a facade. Its nested runtime owns the screen and event loop.
     if (eventLoopField.get(launcher) == null) {
       Field delegate = findField(launcher.getClass(), "launcher");
       if (!delegate.trySetAccessible()) throw new IllegalAccessException("SDK runtime is inaccessible");
-      launcher = delegate.get(launcher);
+      screen = delegate.get(launcher);
     }
-    final Object screen = launcher;
-    Object eventLoop = eventLoopField.get(screen);
-    Method updateScreen = launcher.getClass().getMethod("updateScreen");
-    Method repaint = Class.forName("totalcross.ui.Window", false, applicationLoader).getMethod("repaintActiveWindows");
+    eventLoop = eventLoopField.get(screen);
+    updateScreen = screen.getClass().getMethod("updateScreen");
+    repaint = Class.forName("totalcross.ui.Window", false, applicationLoader).getMethod("repaintActiveWindows");
+    invokeLoop = eventLoop.getClass().getDeclaredMethod("invoke", Runnable.class, long.class);
+    if (!invokeLoop.trySetAccessible()) throw new IllegalAccessException("SDK event loop fence is inaccessible");
+  }
+
+  private void renderFence() throws ReflectiveOperationException {
     Runnable render = () -> {
       synchronized (fenceMonitor) {
         fencedFrame = null;
@@ -194,9 +219,7 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
         }
       }
     };
-    Method invoke = eventLoop.getClass().getDeclaredMethod("invoke", Runnable.class, long.class);
-    if (!invoke.trySetAccessible()) throw new IllegalAccessException("SDK event loop fence is inaccessible");
-    Object completed = invoke.invoke(eventLoop, render, 10000L);
+    Object completed = invokeLoop.invoke(eventLoop, render, 10000L);
     if (!Boolean.TRUE.equals(completed)) throw new IllegalStateException("SDK render fence timed out");
     FrameData frame;
     synchronized (fenceMonitor) { frame = fencedFrame; fencedFrame = null; }
@@ -218,7 +241,7 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
   }
 
   private Object simulatorLauncher() throws ReflectiveOperationException {
-    Field launcher = session.getClass().getDeclaredField("launcher");
+    Field launcher = findField(session.getClass(), "launcher");
     if (!launcher.trySetAccessible()) {
       throw new IllegalAccessException("the preview session does not expose its simulator launcher");
     }
@@ -229,7 +252,8 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
 
   public void close() {
     invoke("close", new Class<?>[0]);
-    session = null;
+    session = launcher = screen = eventLoop = null;
+    publicShow = showContainer = showControl = invokeLoop = repaint = updateScreen = null;
     if (selectedLoader != null) closeLoader(selectedLoader);
     selectedLoader = null;
     closeLoader(applicationLoader);

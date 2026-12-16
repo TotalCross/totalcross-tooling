@@ -5,7 +5,7 @@ package tc.preview.internal;
 import tc.preview.PreviewFrameSink;
 import tc.simulator.Launcher;
 
-public final class SimulatorPreviewSession {
+public class SimulatorPreviewSession {
   private final Launcher launcher;
 
   public SimulatorPreviewSession(PreviewFrameSink sink) {
