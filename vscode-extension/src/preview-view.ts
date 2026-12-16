@@ -1,0 +1,161 @@
+/* Copyright (C) 2026 Amalgam Solucoes em TI Ltda. */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+import * as vscode from 'vscode';
+import {randomBytes} from 'crypto';
+import {deflateSync} from 'zlib';
+import {Pixels} from './preview-wire';
+
+// Compatibility only. The interactive path transfers the binary buffer directly.
+function png(frame: Pixels): string {
+    const {width, height, rgba} = frame;
+    const stride = 4 * width;
+    const bytes = Buffer.from(rgba);
+    const rows = Buffer.alloc((stride + 1) * height);
+    for (let y = 0; y < height; y++) bytes.copy(rows, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
+    function chunk(name: string, data: Buffer): Buffer {
+        const b = Buffer.alloc(data.length + 12);
+        b.writeUInt32BE(data.length);
+        b.write(name, 4);
+        data.copy(b, 8);
+        let crc = -1;
+        for (let i = 4; i < b.length - 4; i++) {
+            crc ^= b[i];
+            for (let j = 0; j < 8; j++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+        }
+        b.writeUInt32BE((~crc) >>> 0, b.length - 4);
+        return b;
+    }
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(width);
+    header.writeUInt32BE(height, 4);
+    header[8] = 8;
+    header[9] = 6;
+    return 'data:image/png;base64,' + Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'),
+        chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
+}
+
+/** One posted frame and one replaceable pending frame. Controls never wait behind an animation. */
+export class PreviewView implements vscode.Disposable {
+    private revision = 0;
+    private latest?: Pixels;
+    private intent?: {type: string; revision: number; workspace: string; className: string};
+    private serial = 0;
+    private busy?: number;
+    private ready = false;
+    private fallback = false;
+    private status = 'Opening Java project…';
+    private readonly listener: vscode.Disposable;
+
+    constructor(readonly panel: vscode.WebviewPanel, private readonly action: (message: any) => void) {
+        const web = panel.webview;
+        web.options = {enableScripts: true, localResourceRoots: []};
+        this.listener = web.onDidReceiveMessage(message => {
+            if (message?.type === 'ready') {
+                this.ready = true;
+                this.busy = undefined;
+                if (this.intent) void web.postMessage(this.intent);
+                this.note(this.status);
+                this.flush();
+            } else if (message?.type === 'ack' && this.busy === message.serial) {
+                if (message.fallback) this.fallback = true;
+                else if (this.serial === message.serial) this.latest = undefined;
+                this.busy = undefined;
+                this.flush();
+            } else if (message?.command) this.action(message);
+        });
+        web.html = html();
+    }
+
+    begin(revision: number, workspace: string, className: string): void {
+        this.revision = revision;
+        this.latest = undefined;
+        this.intent = {type: 'intent', revision, workspace, className};
+        if (this.ready) void this.panel.webview.postMessage(this.intent);
+    }
+
+    note(text: string): void {
+        this.status = text;
+        if (this.ready) void this.panel.webview.postMessage({type: 'status', text});
+    }
+
+    offer(frame: Pixels, revision: number): void {
+        if (revision !== this.revision) return;
+        this.latest = frame;
+        this.serial++;
+        this.flush();
+    }
+
+    private flush(): void {
+        if (!this.ready || this.busy || !this.latest) return;
+        const {width, height, rgba} = this.latest;
+        const serial = this.busy = this.serial;
+        const payload = this.fallback ? {png: png(this.latest)} : {rgba};
+        void this.panel.webview.postMessage({type: 'frame', revision: this.revision, serial, width, height, ...payload})
+            .then(ok => { if (!ok && this.busy === serial) this.busy = undefined; },
+                () => { if (this.busy === serial) this.busy = undefined; });
+    }
+
+    dispose(): void { this.ready = false; this.latest = undefined; this.listener.dispose(); }
+}
+
+function html(): string {
+    const nonce = randomBytes(16).toString('hex');
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'">
+<style nonce="${nonce}">
+body{padding:0;margin:0}header{display:flex;align-items:center;gap:8px;padding:8px;flex-wrap:wrap}
+#status{flex:1;min-width:120px;overflow-wrap:anywhere;font:var(--vscode-font-size) var(--vscode-font-family)}
+button{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);border:none;padding:5px 9px;cursor:pointer}
+button:hover{background:var(--vscode-button-secondaryHoverBackground)}
+canvas{display:block;margin:0 auto;max-width:100%;height:auto;touch-action:none}
+canvas:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:-1px}
+</style></head><body><header><span id="status" role="status"></span>
+<button id="build">Build project</button><button id="refresh">Refresh</button></header>
+<canvas width="1" height="1" id="frame" tabindex="0" aria-label="TotalCross Live Preview"></canvas>
+<script nonce="${nonce}">
+const api=acquireVsCodeApi(), canvas=document.getElementById('frame'), ctx=canvas.getContext('2d');
+let revision=0;
+for(const command of ['refresh','build']) document.getElementById(command).onclick=()=>api.postMessage({command});
+window.addEventListener('message',async ({data:m})=>{
+ if(m.type==='intent'){
+   revision=m.revision;
+   api.setState({workspace:m.workspace,presentation:{className:m.className}});
+ }
+ if(m.type==='status') document.getElementById('status').textContent=m.text;
+ if(m.type!=='frame')return;
+ const ack={type:'ack',serial:m.serial};
+ try{
+   if(m.revision<revision)return;
+   revision=m.revision;
+   let image;
+   if(m.png){image=new Image(); image.src=m.png; await image.decode();}
+   else if(!(m.rgba instanceof ArrayBuffer)){ack.fallback=true;return;}
+   else image=new ImageData(new Uint8ClampedArray(m.rgba),m.width,m.height);
+   if(revision!==m.revision)return;
+   if(canvas.width!==m.width||canvas.height!==m.height){canvas.width=m.width;canvas.height=m.height;}
+   if(m.png)ctx.drawImage(image,0,0);else ctx.putImageData(image,0,0);
+   canvas.dataset.generation=String(revision);
+   canvas.dataset.format=m.png?'png':'rgba';
+ }finally{api.postMessage(ack);}
+});
+function point(e,down){
+ const r=canvas.getBoundingClientRect();
+ const at=(p,origin,extent,size)=>Math.max(0,Math.min(size-1,Math.floor((p-origin)*size/extent)));
+ api.postMessage({command:'pointer',values:[at(e.clientX,r.left,r.width,canvas.width),at(e.clientY,r.top,r.height,canvas.height),Math.max(0,e.button),down]});
+}
+canvas.onpointerdown=e=>{canvas.focus();canvas.setPointerCapture(e.pointerId);point(e,true);};
+canvas.onpointerup=canvas.onpointercancel=e=>point(e,false);
+canvas.oncontextmenu=e=>e.preventDefault();
+const held=new Set();
+function key(code,down,modifiers){api.postMessage({command:'key',values:[code,down,modifiers]});}
+canvas.onkeydown=canvas.onkeyup=e=>{
+ e.preventDefault();
+ const down=e.type==='keydown';
+ if(down)held.add(e.keyCode);else held.delete(e.keyCode);
+ key(e.keyCode,down,+e.shiftKey+2*e.ctrlKey+4*e.altKey);
+};
+canvas.onblur=()=>{for(const code of held)key(code,false,0);held.clear();};
+api.postMessage({type:'ready'});
+</script></body></html>`;
+}
