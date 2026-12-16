@@ -12,27 +12,22 @@ SPDX-License-Identifier: Apache-2.0
 > issues, pull requests, releases, and links and is intended to be archived.
 
 # TotalCross Maven Plugin
-This is the totalcross maven plugin. It helps building TotalCross applications without download or instaall anything else. You just need to have totalcross-sdk java api set in your dependencies and this plugin takes care of downloading the right TotalCross SDK.
 
-The current preview implementation uses the Java-17 `tooling-java` host/worker
-distribution. Maven and the build that invokes this plugin therefore require a
-Java 17 runtime. `totalcross:preview`, `totalcross:run`, and
-`totalcross:preview-stop` share the authenticated worker lifecycle; packaging
-remains the compatibility deploy path. This loading requirement is independent
-from the catalog-selected JDK used to package an application: SDK 7.3.0 and
-newer use JDK 17, while earlier SDKs can use JDK 11. Configure
-`totalcross.jdkPath` only to override or provide a compatible JDK when the
-catalog does not support the host.
+Use Maven with JDK 17, plugin version `2.0.4-beta.1` and the published
+`com.totalcross:totalcross-sdk:7.3.0` dependency. Once the plugin is
+configured, start the standalone preview with `mvn compile totalcross:preview`.
+It opens a separate window on a graphical desktop. On headless hosts the
+coordinator writes frames without opening a window.
 
-The stable integration boundary is the versioned project model and the
-cross-process frame/control protocol. A preview candidate is promoted only
-after readiness and its first valid frame, preserving the prior worker and
-displayed frame when a build or candidate fails. The `totalcross:preview`
-coordinator and worker JVMs run with `java.awt.headless=true` and do not create
-a desktop Java window. `totalcross:run` uses that
-same lifecycle with a native window. SDK `tc.preview.*` APIs and the
-legacy preview server are internal compatibility surfaces, not public reload
-or IDE integration APIs.
+Compile subsequent changes from the IDE or run `mvn compile` again.
+Preview follows the compiled output and resources. A failed build keeps
+the last valid image. Stop the session with `mvn totalcross:preview-stop`.
+The VS Code webview uses its own bundled companion and can start directly
+from a Java project without installing this plugin.
+
+The versioned project model and frame protocol isolate SDK implementation
+details. Deployment uses a separate JVM. The packaging JDK comes from the
+catalog or an explicit `totalcross.jdkPath` override. SDK 7.3.0 uses JDK 17.
 
 ## Tasks
 | Task                   | Description                                                                                  |

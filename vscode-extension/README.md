@@ -109,7 +109,8 @@ creates a marked Groovy Gradle project and Wrapper, and runs `./gradlew tasks
 release plugin cannot be resolved, the generated Gradle files and original POM
 remain so that selecting an available released version and retrying is safe.
 The validation also checks that the installed plugin exposes the
-`totalcrossPreview` and `totalcrossRun` tasks used by the extension.
+`totalcrossPreview` and `totalcrossRun` tasks for standalone use.
+Integrated Live Preview runs independently of these tasks.
 
 When `totalcross-preview.json` already exists, conversion updates its build
 command and Gradle output paths while preserving the selected MainWindow and

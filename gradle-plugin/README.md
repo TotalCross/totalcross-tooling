@@ -43,21 +43,17 @@ needed while developing the plugin. To also publish it locally, run:
 
     ./gradlew publishToMavenLocal
 
-This publishes `com.totalcross:totalcross-gradle-plugin:0.1.0-SNAPSHOT` and the
+This publishes `com.totalcross:totalcross-gradle-plugin:0.1.0-beta.1` and the
 markers for `com.totalcross.application` and `com.totalcross.library`.
 
 ## Applying the plugin
 
     plugins {
         id 'java'
-        id 'com.totalcross.application' version '0.1.0-SNAPSHOT'
+        id 'com.totalcross.application' version '0.1.0-beta.1'
     }
 
     repositories {
-        maven {
-            url = uri('http://maven.totalcross.com/artifactory/repo1')
-            allowInsecureProtocol = true
-        }
         mavenCentral()
     }
 
@@ -68,7 +64,7 @@ markers for `com.totalcross.application` and `com.totalcross.library`.
     }
 
     dependencies {
-        implementation 'com.totalcross:totalcross-sdk:7.2.2'
+        implementation 'com.totalcross:totalcross-sdk:7.3.0'
     }
 
     totalcross {
@@ -93,20 +89,18 @@ application name, platforms, activation key, certificates, a supplied SDK/JDK,
 external resources, and TotalCross libraries. External resources and `*Lib.tcz`
 libraries are added to the generated `all.pkg` file.
 
-`totalcrossPreview` recompiles as needed and starts the authenticated
-host/worker coordinator. Its supported external boundary is the versioned
-project model plus frame stream and control-file commands (`reload`, `resize`,
-pointer, and key input); IDEs consume frames and send those commands rather
-than linking to SDK preview classes. The preview coordinator and worker JVMs
-run with `java.awt.headless=true`, so Preview does not create a desktop Java
-window. A worker becomes active only after it is
-ready and produces a valid first frame, so a failed candidate preserves the
-previous frame and worker. `totalcrossRun` uses the same lifecycle but presents
-the promoted frame stream in a native desktop window.
+Run `./gradlew totalcrossPreview` to build the initial classes and runtime
+dependencies and open a separate window on a graphical desktop. On headless
+hosts the coordinator writes preview frames without opening a window.
+Use `./gradlew classes --continuous` separately to keep compiling. When a
+subproject supplies a runtime JAR, include its JAR task in the continuous
+build, for example `./gradlew :model:jar classes --continuous`.
 
-SDK `tc.preview.*` classes and the legacy live-preview server remain
-internal compatibility surfaces. They are not a public extension API and may
-not be used as another reload owner.
+Use `./gradlew totalcrossPreviewStop` to end the preview. Stop the continuous
+build separately. The VS Code webview uses its bundled companion and follows
+the Java project outputs directly. Neither workflow requires a second compiler.
+The versioned project model and frame protocol isolate SDK implementation
+details. The coordinator keeps the last valid image during a failed rebuild.
 
 `logLevel` accepts `quiet`, `normal`, `verbose` and `debug`. SDK 7.3.0 or newer
 receives `/log-level <level>`; for earlier SDKs, only `verbose` is honored and
