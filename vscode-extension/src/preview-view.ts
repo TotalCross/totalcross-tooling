@@ -45,8 +45,7 @@ export class PreviewView implements vscode.Disposable {
     private ready = false;
     private fallback = false;
     private status = 'Opening Java project…';
-    private state: 'current' | 'waiting' | 'error' | 'unavailable' = 'waiting';
-    private hasFrame = false;
+    private problem?: 'compilation' | 'reload';
     private readonly listener: vscode.Disposable;
 
     constructor(readonly panel: vscode.WebviewPanel, private readonly action: (message: any) => void) {
@@ -57,7 +56,7 @@ export class PreviewView implements vscode.Disposable {
                 this.ready = true;
                 this.busy = undefined;
                 if (this.intent) void web.postMessage(this.intent);
-                this.note(this.status);
+                this.note(this.status, this.problem);
                 this.flush();
             } else if (message?.type === 'ack' && this.busy === message.serial) {
                 if (message.fallback) this.fallback = true;
@@ -72,30 +71,20 @@ export class PreviewView implements vscode.Disposable {
     begin(revision: number, workspace: string, className: string): void {
         this.revision = revision;
         this.latest = undefined;
-        this.state = this.hasFrame ? 'waiting' : 'unavailable';
-        this.postState();
         this.intent = {type: 'intent', revision, workspace, className};
         if (this.ready) void this.panel.webview.postMessage(this.intent);
     }
 
-    note(text: string): void {
+    note(text: string, problem?: 'compilation' | 'reload'): void {
         this.status = text;
-        if (/error|failed|invalid|fix .*errors|compilation problem/i.test(text)) this.state = this.hasFrame ? 'error' : 'unavailable';
-        else if (/waiting|building|opening|compil/i.test(text)) this.state = this.hasFrame ? 'waiting' : 'unavailable';
-        this.postState();
-        if (this.ready) void this.panel.webview.postMessage({type: 'status', text});
-    }
-
-    private postState(): void {
-        if (this.ready) void this.panel.webview.postMessage({type: 'preview-state', state: this.state, hasFrame: this.hasFrame});
+        this.problem = problem;
+        if (this.ready) void this.panel.webview.postMessage({type: 'status', text, problem, revision: this.revision});
     }
 
     offer(frame: Pixels, revision: number): void {
         if (revision !== this.revision) return;
         this.latest = frame;
-        this.hasFrame = true;
-        this.state = 'current';
-        this.postState();
+        this.problem = undefined;
         this.serial++;
         this.flush();
     }
@@ -128,28 +117,44 @@ button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:
 #stale strong{font-weight:600}#stale span{color:var(--vscode-foreground)}
 #stage{position:relative}canvas{display:block;margin:0 auto;max-width:100%;height:auto;touch-action:none}
 body[data-state="error"] canvas{filter:grayscale(.45) brightness(.68)}
-body[data-state="error"] #stage{pointer-events:none}
+body:not([data-state="current"]) #stage{pointer-events:none}
 @media (forced-colors:active){body[data-state="error"] canvas{filter:grayscale(1);outline:2px solid CanvasText}}
 canvas:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:-1px}
 body[data-state="error"] #frame{pointer-events:none}
 </style></head><body data-state="waiting"><header><span id="status" role="status"></span>
 <button id="openConfig">Preview configuration</button><button id="selectMain">Select MainWindow</button><button id="diagnostics">Preview diagnostics</button><button id="build">Build project</button><button id="refresh">Refresh</button></header>
-<div id="stale" role="alert" aria-live="assertive" hidden><strong>Compilation failed</strong><span>Showing the last successful preview.</span><button id="problems">Show Problems</button></div>
+<div id="stale" role="alert" aria-live="assertive" hidden><strong></strong><span>Showing the last successful preview.</span><button id="problems">Show Problems</button></div>
 <div id="stage"><canvas width="1" height="1" id="frame" tabindex="0" aria-label="TotalCross Live Preview"></canvas></div>
 <script nonce="${nonce}">
 const api=acquireVsCodeApi(), canvas=document.getElementById('frame'), ctx=canvas.getContext('2d');
-let revision=0;
+let revision=0, rejected=-1;
 const pointers=new Map();
 for(const [id,command] of [['refresh','refresh'],['build','build'],['openConfig','extension.previewOpenConfig'],['selectMain','extension.previewSelectMainWindow'],['diagnostics','extension.previewDiagnostics'],['problems','workbench.action.problems']]) document.getElementById(id).onclick=()=>api.postMessage({command});
-function state(value,hasFrame){document.body.dataset.state=value;document.getElementById('stale').hidden=value!=='error'||!hasFrame;if(value==='error')releaseInput();}
+function state(value,problem){
+ if(document.body.dataset.state===value && !problem)return;
+ document.body.dataset.state=value;
+ const stale=document.getElementById('stale');
+ stale.hidden=!problem;
+ if(problem){
+   stale.querySelector('strong').textContent=problem==='compilation'?'Compilation failed':'Preview unavailable';
+   stale.querySelector('span').textContent=value==='error'?'Showing the last successful preview.':'No preview available yet.';
+ }
+ if(value!=='current')releaseInput();
+}
 function releaseInput(){for(const code of held)key(code,false,0);held.clear();for(const [id,values] of pointers){api.postMessage({command:'pointer',values:[values[0],values[1],values[2],false]});if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}pointers.clear();canvas.blur();}
 window.addEventListener('message',async ({data:m})=>{
  if(m.type==='intent'){
    revision=m.revision;
+   if(document.getElementById('stale').hidden)state('waiting');
    api.setState({workspace:m.workspace,presentation:{className:m.className}});
  }
- if(m.type==='status') document.getElementById('status').textContent=m.text;
- if(m.type==='preview-state') state(m.state,m.hasFrame);
+ if(m.type==='status' && m.revision===revision){
+   document.getElementById('status').textContent=m.text;
+   if(m.problem){
+     rejected=revision;
+     state(canvas.dataset.generation?'error':'unavailable',m.problem);
+   }
+ }
  if(m.type!=='frame')return;
  const ack={type:'ack',serial:m.serial};
  try{
@@ -159,12 +164,12 @@ window.addEventListener('message',async ({data:m})=>{
    if(m.png){image=new Image(); image.src=m.png; await image.decode();}
    else if(!(m.rgba instanceof ArrayBuffer)){ack.fallback=true;return;}
    else image=new ImageData(new Uint8ClampedArray(m.rgba),m.width,m.height);
-   if(revision!==m.revision)return;
+   if(revision!==m.revision||revision<=rejected)return;
    if(canvas.width!==m.width||canvas.height!==m.height){canvas.width=m.width;canvas.height=m.height;}
    if(m.png)ctx.drawImage(image,0,0);else ctx.putImageData(image,0,0);
    canvas.dataset.generation=String(revision);
    canvas.dataset.format=m.png?'png':'rgba';
-   state('current',true);
+   state('current');
  }finally{api.postMessage(ack);}
 });
 function point(e,down){
@@ -172,13 +177,13 @@ function point(e,down){
  const at=(p,origin,extent,size)=>Math.max(0,Math.min(size-1,Math.floor((p-origin)*size/extent)));
  const values=[at(e.clientX,r.left,r.width,canvas.width),at(e.clientY,r.top,r.height,canvas.height),Math.max(0,e.button),down];api.postMessage({command:'pointer',values});return values;
 }
-canvas.onpointerdown=e=>{if(document.body.dataset.state==='error')return;canvas.focus();canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,point(e,true));};
-canvas.onpointerup=canvas.onpointercancel=e=>{pointers.delete(e.pointerId);point(e,false);};
+canvas.onpointerdown=e=>{if(document.body.dataset.state!=='current')return;canvas.focus();canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,point(e,true));};
+canvas.onpointerup=canvas.onpointercancel=e=>{if(pointers.delete(e.pointerId))point(e,false);};
 canvas.oncontextmenu=e=>e.preventDefault();
 const held=new Set();
 function key(code,down,modifiers){api.postMessage({command:'key',values:[code,down,modifiers]});}
 canvas.onkeydown=canvas.onkeyup=e=>{
- if(document.body.dataset.state==='error')return;
+ if(document.body.dataset.state!=='current')return;
  e.preventDefault();
  const down=e.type==='keydown';
  if(down)held.add(e.keyCode);else held.delete(e.keyCode);

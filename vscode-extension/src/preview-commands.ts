@@ -4,7 +4,7 @@
 import * as vscode from 'vscode';
 import {promises as fs} from 'fs';
 import {IdeModel, resolveIdeModel, watchModel} from './ide-model';
-import {checkOutput, observeOutputs} from './output-observer';
+import {checkOutput, CompilationError, observeOutputs} from './output-observer';
 import {isJavaFile, isWorkspaceFile, sourceClassName} from './preview-editor';
 import {configurationClassPath, configPath, discoverMainWindowCandidates, readPreviewConfiguration,
     writePreviewConfiguration} from './preview-config';
@@ -69,10 +69,10 @@ class Session {
         }));
     }
 
-    private note(text: string): void {
+    private note(text: string, problem?: 'compilation' | 'reload'): void {
         if (this.closed) return;
         this.log.appendLine(text);
-        this.view.note(text);
+        this.view.note(text, problem);
     }
 
     private async discover(): Promise<void> {
@@ -107,7 +107,7 @@ class Session {
                 if (replaceRuntime) this.refreshModel = true;
                 if (!this.building) void this.refresh();
             },
-                text => this.note(text), () => this.target, () => {
+                (text, failure) => this.note(text, failure ? 'compilation' : undefined), () => this.target, () => {
                     this.view.begin(++this.revision, this.folder.uri.toString(), this.target);
                     this.note('Waiting for compiled output…');
                 });
@@ -148,7 +148,7 @@ class Session {
                     this.main = name;
                     await this.replace(model, name, id);
                 }
-            } catch (e) { if (this.revision === id) this.note(message(e)); }
+            } catch (e) { if (this.revision === id) this.note(message(e), e instanceof CompilationError ? 'compilation' : 'reload'); }
         };
         if (!this.running) this.running = this.drain();
         return this.running;
@@ -208,12 +208,16 @@ class Session {
     async build(): Promise<void> {
         if (this.building || this.closed) return;
         this.building = true;
+        const request = this.revision;
         this.note('Building with Java…');
         try {
             const result = await vscode.commands.executeCommand<number>('java.project.build', this.folder.uri, true);
             if (result !== 1) throw Error('Java build failed or was cancelled. Check Problems and build again.');
             await this.refresh();
-        } catch (e) { this.note(message(e)); }
+        } catch (e) { if (request === this.revision) {
+            this.view.begin(++this.revision, this.folder.uri.toString(), this.target);
+            this.note(message(e), 'compilation');
+        } }
         finally { this.building = false; }
     }
 
@@ -277,7 +281,7 @@ export class PreviewManager {
     async build(): Promise<void> { if (!this.session) await this.start(); await this.session?.build(); }
 
     async configure(select: boolean): Promise<void> {
-        const folder = await this.folder();
+        const folder = this.session?.folder ?? await this.folder();
         if (!folder) return;
         const file = configPath(folder.uri.fsPath);
         const config = await readPreviewConfiguration(file);

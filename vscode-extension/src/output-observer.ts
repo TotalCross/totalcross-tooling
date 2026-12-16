@@ -21,24 +21,26 @@ export async function outputFor(model: IdeModel, name: string): Promise<string |
     return undefined;
 }
 
+export class CompilationError extends Error {}
+
 export async function checkOutput(model: IdeModel, name: string): Promise<void> {
     const file = await outputFor(model, name);
     if (!file) throw Error('Waiting for ' + name + '. Compile the project and refresh.');
     const data = await fs.readFile(file);
     if (data.length < 10 || data.readUInt32BE() !== 0xcafebabe || data.includes('Unresolved compilation problem')) {
-        throw Error('Invalid or incomplete output for ' + name + '. Fix Java errors and rebuild.');
+        throw new CompilationError('Invalid or incomplete output for ' + name + '. Fix Java errors and rebuild.');
     }
     for (const [uri, list] of vscode.languages.getDiagnostics()) {
         if (!list.some(d => d.severity === vscode.DiagnosticSeverity.Error)) continue;
         const root = model.sources.find(r => isWorkspaceFile(uri.fsPath, r));
         if (!root || !uri.fsPath.endsWith('.java')) continue;
         const type = path.relative(root, uri.fsPath).slice(0, -5).split(path.sep).join('/');
-        if (type === name.replace(/\./g, '/') || data.includes(type)) throw Error('Fix errors in ' + path.basename(uri.fsPath));
+        if (type === name.replace(/\./g, '/') || data.includes(type)) throw new CompilationError('Fix errors in ' + path.basename(uri.fsPath));
     }
 }
 
 /** Watch unsolicited output and briefly sample only saved types, even under watcher exclusions. */
-export function observeOutputs(model: IdeModel, changed: (replaceRuntime: boolean) => void, report: (message: string) => void,
+export function observeOutputs(model: IdeModel, changed: (replaceRuntime: boolean) => void, report: (message: string, failure?: boolean) => void,
                                selected: () => string | undefined, invalidate: () => void): vscode.Disposable {
     const subscriptions: vscode.Disposable[] = [];
     const pending = new Map<string, number>();
@@ -93,16 +95,17 @@ export function observeOutputs(model: IdeModel, changed: (replaceRuntime: boolea
                     const changedType = path.relative(root, file).slice(0, -6).split(path.sep).join('/');
                     if (file !== selectedFile && !selectedBytes?.includes(changedType)) continue;
                     const bytes = await fs.readFile(file);
-                    if (bytes.length < 10 || bytes.readUInt32BE() !== 0xcafebabe) throw Error('Incomplete class file');
-                    if (bytes.includes('Unresolved compilation problem')) throw Error('Fix compilation errors in ' + path.basename(file));
+                    if (bytes.length < 10 || bytes.readUInt32BE() !== 0xcafebabe) throw new CompilationError('Incomplete class file');
+                    if (bytes.includes('Unresolved compilation problem')) throw new CompilationError('Fix compilation errors in ' + path.basename(file));
                 }
             } catch (error) {
                 if (disposed || epoch !== ticket) return;
-                report((error as Error).message);
+                if (selected() !== name) return;
+                report((error as Error).message, true);
                 if (Date.now() - started < 1400 && delay < 160) { await pause(50); continue; }
                 pending.clear(); changes.clear(); return;
             }
-            if (disposed || epoch !== ticket) return;
+            if (disposed || epoch !== ticket || selected() !== name) return;
             for (const [file, value] of fingerprints) seen.set(file, value);
             const replaceRuntime = fingerprints.some(([file]) => archives.has(file));
             pending.clear(); changes.clear(); changed(replaceRuntime); return;
