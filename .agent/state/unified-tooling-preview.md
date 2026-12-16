@@ -11,6 +11,12 @@ size limit.
 
 ## Checkpoint
 
+Phase C authorized locally. Follow [08V](../plans/unified-tooling-preview/08v-phase-c.md)
+and its private evidence. Preview 1 is delivered for personal evaluation.
+Do not publish, rewrite history or start Phase D. Prior 08R evidence is historical.
+
+## Historical checkpoint
+
 Active plan:
 
     Plan 08R — pre-IR release preparation
