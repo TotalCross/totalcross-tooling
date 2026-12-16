@@ -50,9 +50,8 @@ export function layoutFor(buildTool: BuildTool, root: string, platform: NodeJS.P
 
 /** Detects mixed roots explicitly rather than guessing whether Maven or Gradle is authoritative. */
 export async function detectProjectLayout(root: string, platform: NodeJS.Platform): Promise<ProjectLayout | MixedProjectLayout | undefined> {
-    const hasWrapper = await exists(path.join(root, 'gradlew')) || await exists(path.join(root, 'gradlew.bat'));
     const hasGradleBuild = (await Promise.all(GRADLE_BUILD_FILES.map((file) => exists(path.join(root, file))))).some(Boolean);
-    if (hasWrapper && hasGradleBuild) {
+    if (hasGradleBuild) {
         if (await exists(path.join(root, 'pom.xml'))) {
             return {buildTool: 'mixed', root};
         }

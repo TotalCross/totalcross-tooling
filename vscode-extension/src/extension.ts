@@ -42,7 +42,7 @@ export function activate(context: vscode.ExtensionContext) {
 	/**
 	 * Package
 	 */
-	disposable = vscode.commands.registerCommand('extension.package', packageProject);
+	disposable = vscode.commands.registerCommand('extension.package', (uri?: vscode.Uri) => packageProject(uri, preview?.sessionRoot));
 	context.subscriptions.push(disposable);
 
 	/**
