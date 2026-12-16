@@ -26,6 +26,7 @@ final class ProjectOutputWatcher implements AutoCloseable {
   private final java.util.Set<Path> registered = new java.util.HashSet<>();
   private final java.util.Set<Path> roots = new java.util.HashSet<>();
   private final java.util.Set<Path> activeRoots = new java.util.HashSet<>();
+  private final java.util.Set<Path> archives = new java.util.HashSet<>();
   private final Consumer<Path> changed;
   private final ScheduledExecutorService debounce = Executors.newSingleThreadScheduledExecutor(task -> {
     Thread thread = new Thread(task, "totalcross-preview-output-debounce");
@@ -33,6 +34,7 @@ final class ProjectOutputWatcher implements AutoCloseable {
     return thread;
   });
   private ScheduledFuture<?> pendingChange;
+  private Path pendingPath;
   private volatile boolean running;
   private Thread thread;
 
@@ -43,6 +45,14 @@ final class ProjectOutputWatcher implements AutoCloseable {
     model.resourceRoots().forEach(root -> {
       roots.add(root.path().toAbsolutePath().normalize());
     });
+    for (Path entry : model.dependencies().entries()) {
+      if (Files.isDirectory(entry)) roots.add(entry);
+      else if (entry.toString().endsWith(".jar") && Files.isDirectory(entry.getParent())) {
+        // Watch exact artifacts, including atomic replacement, without walking caches.
+        archives.add(entry);
+        registerDirectory(entry.getParent());
+      }
+    }
     for (Path root : roots) {
       if (Files.isDirectory(root)) {
         registerTree(root);
@@ -81,7 +91,7 @@ final class ProjectOutputWatcher implements AutoCloseable {
         if (key == null) continue;
         Path directory = directories.get(key);
         for (var event : key.pollEvents()) {
-          Path changedPath = directory == null ? null : directory.resolve((Path) event.context());
+          Path changedPath = directory == null || !(event.context() instanceof Path path) ? null : directory.resolve(path);
           if (changedPath != null && relevant(changedPath)) {
             scheduleChange(changedPath);
             if (event.kind() == StandardWatchEventKinds.ENTRY_CREATE && Files.isDirectory(changedPath)) {
@@ -124,12 +134,23 @@ final class ProjectOutputWatcher implements AutoCloseable {
 
   private boolean relevant(Path changedPath) {
     Path normalized = changedPath.toAbsolutePath().normalize();
-    return roots.stream().anyMatch(normalized::startsWith);
+    return archives.contains(normalized) || roots.stream().anyMatch(normalized::startsWith);
   }
 
   private synchronized void scheduleChange(Path path) {
     if (pendingChange != null) pendingChange.cancel(false);
-    pendingChange = debounce.schedule(() -> changed.accept(path), 120, TimeUnit.MILLISECONDS);
+    // A later class event in the same build must not hide a changed archive.
+    if (pendingPath == null || !archives.contains(pendingPath)) pendingPath = path;
+    pendingChange = debounce.schedule(this::deliver, 120, TimeUnit.MILLISECONDS);
+  }
+
+  private void deliver() {
+    Path path;
+    synchronized (this) {
+      path = pendingPath;
+      pendingPath = null;
+    }
+    if (running && path != null) changed.accept(path);
   }
 
   @Override public void close() throws IOException {

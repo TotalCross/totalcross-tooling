@@ -107,10 +107,10 @@ public final class ToolingCli {
         throw new IllegalStateException("preview worker did not start: " + coordinator.lastFailure());
       }
       AwtPreviewWindow window = runWindow ? runWindow(coordinator, mainClass) : null;
-      ControlLoop.ReloadHandler reloadHandler = (nextMainClass, reloadArgs) -> {
+      ControlLoop.ReloadHandler reloadHandler = (replaceRuntime, nextMainClass, reloadArgs) -> {
         frameAccess.lock();
         try {
-          if (nextMainClass.equals(sessionRoot[0]) && !selectedPreview[0].equals(nextMainClass)
+          if (!replaceRuntime && nextMainClass.equals(sessionRoot[0]) && !selectedPreview[0].equals(nextMainClass)
               && reloadArgs.length == 0) {
             coordinator.show(selectedPreview[0]);
             return true;
@@ -142,7 +142,7 @@ public final class ToolingCli {
               try {
                 if (selectedClass.equals(sessionRoot[0])) {
                   selectedPreview[0] = selectedClass;
-                  if (!reloadHandler.reload(selectedClass)) throw new IOException(coordinator.lastFailure());
+                  if (!reloadHandler.reload(false, selectedClass)) throw new IOException(coordinator.lastFailure());
                 } else {
                   coordinator.show(selectedClass);
                 }
@@ -150,7 +150,7 @@ public final class ToolingCli {
                 String detail = failure.getMessage() == null ? failure.getClass().getName() : failure.getMessage();
                 if (detail.startsWith("MAIN_WINDOW:")) {
                   selectedPreview[0] = selectedClass;
-                  if (!reloadHandler.reload(selectedClass)) {
+                  if (!reloadHandler.reload(false, selectedClass)) {
                     selected = false;
                     selectionError = detail;
                   }
@@ -179,7 +179,8 @@ public final class ToolingCli {
           },
           error -> emit("error", outputProject, outputMainClass, error));
           ProjectOutputWatcher outputWatcher = model == null ? null : new ProjectOutputWatcher(model, path -> {
-            if (!reloadHandler.reload(sessionRoot[0])) {
+            // Dependency archives are owned by the session loader.
+            if (!reloadHandler.reload(path.toString().endsWith(".jar"), sessionRoot[0])) {
               emit("error", outputProject, outputMainClass,
                   "preview reload failed after output change: " + coordinator.lastFailure());
             }
@@ -392,7 +393,7 @@ public final class ToolingCli {
   }
 
   static final class ControlLoop implements AutoCloseable {
-    @FunctionalInterface interface ReloadHandler { boolean reload(String mainClass, String... args); }
+    @FunctionalInterface interface ReloadHandler { boolean reload(boolean replaceRuntime, String mainClass, String... args); }
     @FunctionalInterface interface ShowHandler { boolean show(String className) throws Exception; }
     private final PreviewReloadCoordinator coordinator;
     private final Path file;
@@ -474,7 +475,7 @@ public final class ToolingCli {
             Integer.parseInt(values[3]), Boolean.parseBoolean(values[4]));
         case "key" -> coordinator.key(Integer.parseInt(values[1]), Boolean.parseBoolean(values[2]), Integer.parseInt(values[3]));
         case "reload" -> {
-          if (!reload.reload(values[1], java.util.Arrays.copyOfRange(values, 2, values.length))) {
+          if (!reload.reload(false, values[1], java.util.Arrays.copyOfRange(values, 2, values.length))) {
             throw new IOException("preview reload failed: " + coordinator.lastFailure());
           }
         }

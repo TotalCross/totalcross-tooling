@@ -63,9 +63,10 @@ class ToolingCliTest {
     Path project = Files.createTempDirectory("totalcross-output-watch-");
     Path classes = Files.createDirectories(project.resolve("build/classes"));
     Path resources = Files.createDirectories(project.resolve("src/main/resources"));
+    Path library = Files.createFile(project.resolve("model.jar"));
     ProjectModel model = new ProjectModel(BuildTool.GRADLE, project, List.of(), List.of(),
         List.of(new ResourceRoot(resources)), new ClassOutput(classes), new ClassOutput(project.resolve("test-classes")),
-        new DependencyClasspath(List.of()), "sample.MainWindow", "7.3.0", "", "catalog:java-17",
+        new DependencyClasspath(List.of(library)), "sample.MainWindow", "7.3.0", "", "catalog:java-17",
         new JavaCompatibilityPolicy(17, 17, 17), new RetrolambdaPlan(false, "modern"), List.of(), List.of(), List.of(),
         new PreviewSessionDescriptor(1, BuildTool.GRADLE, project, project.resolve("preview-session.json"), "sample.MainWindow", "7.3.0"));
     java.util.concurrent.CountDownLatch changed = new java.util.concurrent.CountDownLatch(1);
@@ -74,6 +75,13 @@ class ToolingCliTest {
       Files.writeString(classes.resolve("MainWindow.class"), "class");
       assertTrue(changed.await(5, java.util.concurrent.TimeUnit.SECONDS));
       java.util.concurrent.CountDownLatch resourceChanged = new java.util.concurrent.CountDownLatch(1);
+      var artifacts = new java.util.concurrent.LinkedBlockingQueue<Path>();
+      try (ProjectOutputWatcher dependencyWatcher = new ProjectOutputWatcher(model, artifacts::add)) {
+        dependencyWatcher.start();
+        Files.writeString(project.resolve("unrelated.jar"), "ignored");
+        Files.writeString(library, "updated");
+        assertEquals(library, artifacts.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+      }
       // A second watcher confirms that the resource root is registered too.
       try (ProjectOutputWatcher resourceWatcher = new ProjectOutputWatcher(model, path -> resourceChanged.countDown())) {
         resourceWatcher.start();
