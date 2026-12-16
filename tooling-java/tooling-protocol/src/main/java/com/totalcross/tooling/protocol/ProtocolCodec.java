@@ -12,6 +12,8 @@ import java.nio.charset.StandardCharsets;
 public final class ProtocolCodec {
   public static final int VERSION = 1;
   public static final int MAX_PAYLOAD = 4 * 1024 * 1024;
+  public static final int MAX_FRAME_PAYLOAD = 32 * 1024 * 1024;
+  public static final String LARGE_FRAMES = "frames-v1-32m";
   private static final int MAGIC = 0x54435650;
   private static final int MAX_TOKEN = 256;
 
@@ -23,18 +25,46 @@ public final class ProtocolCodec {
     if (token.length > MAX_TOKEN || payload.length > MAX_PAYLOAD) {
       throw new ProtocolException("message exceeds protocol limits");
     }
-    output.writeInt(MAGIC);
-    output.writeShort(VERSION);
-    output.writeByte(message.type().ordinal());
-    output.writeLong(message.requestId());
-    output.writeInt(token.length);
-    output.writeInt(payload.length);
-    output.write(token);
+    header(output, message.type(), message.requestId(), token, payload.length);
     output.write(payload);
     output.flush();
   }
 
+  private static void header(DataOutputStream output, MessageType type, long id, byte[] token, int length)
+      throws IOException {
+    output.writeInt(MAGIC);
+    output.writeShort(VERSION);
+    output.writeByte(type.ordinal());
+    output.writeLong(id);
+    output.writeInt(token.length);
+    output.writeInt(length);
+    output.write(token);
+  }
+
+  /** One per connection. No storage escapes the synchronous write. */
+  public static final class FrameWriter {
+    private byte[] buffer = new byte[0];
+
+    public synchronized void write(DataOutputStream output, long id, String token, FrameData frame,
+                                   boolean largeFrames) throws IOException {
+      byte[] auth = token.getBytes(StandardCharsets.UTF_8);
+      int length = frame.size();
+      if (id < 0 || auth.length > MAX_TOKEN || length > (largeFrames ? MAX_FRAME_PAYLOAD : MAX_PAYLOAD)) {
+        throw new ProtocolException("frame exceeds negotiated protocol limits");
+      }
+      if (buffer.length < length) buffer = new byte[length];
+      frame.encodeInto(buffer);
+      header(output, MessageType.FRAME, id, auth, length);
+      output.write(buffer, 0, length);
+      output.flush();
+    }
+  }
+
   public static ProtocolMessage read(DataInputStream input) throws IOException {
+    return read(input, false);
+  }
+
+  public static ProtocolMessage read(DataInputStream input, boolean largeFrames) throws IOException {
     final int magic;
     try {
       magic = input.readInt();
@@ -56,7 +86,8 @@ public final class ProtocolCodec {
     long requestId = input.readLong();
     int tokenLength = input.readInt();
     int payloadLength = input.readInt();
-    if (tokenLength < 0 || tokenLength > MAX_TOKEN || payloadLength < 0 || payloadLength > MAX_PAYLOAD) {
+    int limit = largeFrames && types[ordinal] == MessageType.FRAME ? MAX_FRAME_PAYLOAD : MAX_PAYLOAD;
+    if (requestId < 0 || tokenLength < 0 || tokenLength > MAX_TOKEN || payloadLength < 0 || payloadLength > limit) {
       throw new ProtocolException("message exceeds protocol limits");
     }
     byte[] token = input.readNBytes(tokenLength);
