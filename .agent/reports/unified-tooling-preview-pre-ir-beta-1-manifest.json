@@ -25,13 +25,13 @@
       "publisher": "TotalCross",
       "name": "vscode-totalcross",
       "prerelease": true,
-      "iteration": 4,
+      "iteration": 7,
       "reservedStable": "0.2.0"
     }
   },
   "commits": {
     "totalcross": null,
-    "totalcrossTooling": "ff46aba891ea345916c1fab4476949b3cfd15dab",
+    "totalcrossTooling": "94160423955232efea7b5ec4e3946ff3865bda3a",
     "baseTooling": "3f1886618a7d7c7104d20ea355522f1e67c60880"
   },
   "branches": {
@@ -68,13 +68,13 @@
     "com.totalcross.tooling:preview-worker:0.1.0-beta.1:javadoc": "e29a0adc916f4fb0956426be337e7450ea9aba7a1dd795c60fd50b2b5b81be99",
     "com.totalcross.tooling:preview-worker:0.1.0-beta.1:sources": "1776248d23a6a3f2df18cfa2fe35a73f8a655c4a130d00c625335f044a38be18",
     "com.totalcross.tooling:preview-worker:0.1.0-beta.1": "d685a9353f4e436b67ee0717c9485a1c00a4dd758f9407154a04a6ea2a1561fa",
-    "com.totalcross.tooling:tooling-cli:0.1.0-beta.1:all": "401f0af91371375cfc6e9d8e7509878225abb635bc5d9eb21b189e5d1942b0d6",
+    "com.totalcross.tooling:tooling-cli:0.1.0-beta.1:all": "58da2136edf6d8087178e334c86e43e7a9162b3ae854653fe811915959779342",
     "com.totalcross.tooling:tooling-cli:0.1.0-beta.1:javadoc": "36a2e4032f210817fdf4c3ac545919ac5ce1c05848ffb825c2c3ca9b58e11ea8",
     "com.totalcross.tooling:tooling-cli:0.1.0-beta.1:sources": "ee682497987bd9bf934a3ba0852624a3b3fd4d25df6896d5806e88d3da35217f",
     "com.totalcross.tooling:tooling-cli:0.1.0-beta.1": "c240390e9bd81e371d8bf8dd30e5fb3af4c6efcc3bdfc76e9e7c11903a89783b",
     "com.totalcross.tooling:tooling-core:0.1.0-beta.1:javadoc": "76db3aa6cdf92114a22664fd0ce649b444f1d86940b607c04771f7f28e017c4f",
-    "com.totalcross.tooling:tooling-core:0.1.0-beta.1:sources": "bbc9bbb9ae7ecc1197cd9cc8a6ee742d7df7b159ef4bde23135e702d0c66a1c2",
-    "com.totalcross.tooling:tooling-core:0.1.0-beta.1": "e9a67a661b0b45ffd8fca890fa235f7d63f7f9d2285ea19f54156820ce75a650",
+    "com.totalcross.tooling:tooling-core:0.1.0-beta.1:sources": "2bfb60686203530e671bf0e288523a802ea048acbc1e1473cbffda0c6bbc0bf0",
+    "com.totalcross.tooling:tooling-core:0.1.0-beta.1": "9d70a43ea17315799dc1cf5e46f5553f5ef2bcb6d7393e3b2fed23121a341875",
     "com.totalcross.tooling:tooling-project-conversion:0.1.0-beta.1:javadoc": "90ea8091614a3f14ecfafe7a44dbce7f5d6d4e925574771dda0ecc045b8a5620",
     "com.totalcross.tooling:tooling-project-conversion:0.1.0-beta.1:sources": "a2d36803ac8c9313ae00e77996ec263c5a974b1103a9b80d25b855b009b1f094",
     "com.totalcross.tooling:tooling-project-conversion:0.1.0-beta.1": "3e6a313a479d4bc3b542f766ed906a6aff8ee44e5ffd0f80cee416da27fd8184",
@@ -84,13 +84,13 @@
     "com.totalcross:totalcross-gradle-plugin:0.1.0-beta.1:javadoc": "54656de9333264f36934646c0a9f5b8d359a29903b6864bafd3d8ce2a01b97fa",
     "com.totalcross:totalcross-gradle-plugin:0.1.0-beta.1:sources": "e695785b0f63d57242ce89d3b2ab6d4c0d76bdc48740160086e709fe69ad0aa9",
     "com.totalcross:totalcross-gradle-plugin:0.1.0-beta.1": "44707a1781905db7e6120b963bb95f46d68abfd7db9b0cab76e32ae96b13afe5",
-    "com.totalcross:totalcross-maven-plugin:2.0.4-beta.1:javadoc": "70ebb506b0dd46f769f238b1c35fdc58e5a9261425472a54d396ec5351e53951",
+    "com.totalcross:totalcross-maven-plugin:2.0.4-beta.1:javadoc": "6ebf8ebaa7674cb59f4f2c270e984ab246385b826a8e38a32fa893c38ac02a4b",
     "com.totalcross:totalcross-maven-plugin:2.0.4-beta.1:sources": "8701d87fc62a23e3194a513611cdfac40d1a7c5fe790afc66572fed23f082bb8",
-    "com.totalcross:totalcross-maven-plugin:2.0.4-beta.1": "ca859e6453af4d0fcd765b530af67b75682947cb4261bf7126c75d203a76fd66",
+    "com.totalcross:totalcross-maven-plugin:2.0.4-beta.1": "b0721905358757d9c2da7494be5c62f58ac98db8d442eb316bffcf01c1b3d059",
     "com.totalcross:totalcross-sdk:7.3.0": "c742dfb2093c57a99ca3adc126077883d98b71809acdad4e7f920c2a0fa08bc6",
     "com.totalcross:totalcross-annotations:1.0.0": "86810c4e64e8ff677e2a2db7131528c85dabd59883cf459f226e551c9ee9ebe4",
-    "vscode-totalcross/companion/totalcross-tooling.jar:0.1.0-beta.1": "401f0af91371375cfc6e9d8e7509878225abb635bc5d9eb21b189e5d1942b0d6",
-    "vscode-totalcross/totalcross-vscode-0.1.0-preview.4.vsix:0.1.0": "9511b1fb6dc7c7f5056e62f4e2b21d7912997173868adbb2a48d2c35cb840011"
+    "vscode-totalcross/companion/totalcross-tooling.jar:0.1.0-beta.1": "58da2136edf6d8087178e334c86e43e7a9162b3ae854653fe811915959779342",
+    "vscode-totalcross/totalcross-vscode-0.1.0-preview.7.vsix:0.1.0": "d3a98191ea511fecc9e246202a7f0b232ad0adf95ba3e3d0ad341c34e8c0cc40"
   },
   "externalDependencies": {
     "com.totalcross:totalcross-annotations:1.0.0": {
@@ -101,8 +101,8 @@
   },
   "publication": {
     "staging": "Isolated local files only. Maven plugin POM copied with revision default. No SDK staging.",
-    "public": "Blocked pending explicit approval, final platform checks, sanitization and signing.",
-    "cleanRoom": "New consumers with isolated caches. Maven seeded without com.totalcross. Gradle reused isolated public dependencies. See 08V."
+    "public": "Blocked pending explicit approval, final platform checks, repository disposition and signing.",
+    "cleanRoom": "New consumers with isolated caches. Maven seeded without com.totalcross. Gradle reused isolated public dependencies. See 08W."
   },
   "stagedFiles": {
     "com/totalcross/application/com.totalcross.application.gradle.plugin/0.1.0-beta.1/com.totalcross.application.gradle.plugin-0.1.0-beta.1.pom": "a08cfc8e4a9b23d4c876d4fca1a2e3426fa1687821c02429a35c23a3522dc7ee",
@@ -117,16 +117,16 @@
     "com/totalcross/tooling/preview-worker/0.1.0-beta.1/preview-worker-0.1.0-beta.1.jar": "d685a9353f4e436b67ee0717c9485a1c00a4dd758f9407154a04a6ea2a1561fa",
     "com/totalcross/tooling/preview-worker/0.1.0-beta.1/preview-worker-0.1.0-beta.1.module": "db163d133cabf6661d27c2164557621fafb71b47bc4a7394942ed1d1b742f6d3",
     "com/totalcross/tooling/preview-worker/0.1.0-beta.1/preview-worker-0.1.0-beta.1.pom": "2c253d7720d1de70e6e39ecaee282989bf46028f6a4d28f3bd101d0e11d2620d",
-    "com/totalcross/tooling/tooling-cli/0.1.0-beta.1/tooling-cli-0.1.0-beta.1-all.jar": "401f0af91371375cfc6e9d8e7509878225abb635bc5d9eb21b189e5d1942b0d6",
+    "com/totalcross/tooling/tooling-cli/0.1.0-beta.1/tooling-cli-0.1.0-beta.1-all.jar": "58da2136edf6d8087178e334c86e43e7a9162b3ae854653fe811915959779342",
     "com/totalcross/tooling/tooling-cli/0.1.0-beta.1/tooling-cli-0.1.0-beta.1-javadoc.jar": "36a2e4032f210817fdf4c3ac545919ac5ce1c05848ffb825c2c3ca9b58e11ea8",
     "com/totalcross/tooling/tooling-cli/0.1.0-beta.1/tooling-cli-0.1.0-beta.1-sources.jar": "ee682497987bd9bf934a3ba0852624a3b3fd4d25df6896d5806e88d3da35217f",
     "com/totalcross/tooling/tooling-cli/0.1.0-beta.1/tooling-cli-0.1.0-beta.1.jar": "c240390e9bd81e371d8bf8dd30e5fb3af4c6efcc3bdfc76e9e7c11903a89783b",
     "com/totalcross/tooling/tooling-cli/0.1.0-beta.1/tooling-cli-0.1.0-beta.1.module": "cb88dccb01524f90eb0a356ccc3fd4b8792600a22bdf81f16078485865733e23",
     "com/totalcross/tooling/tooling-cli/0.1.0-beta.1/tooling-cli-0.1.0-beta.1.pom": "5cabf4aed59434f7abd76738978a3c3b3d8984961674a85073a91ab99a27c5b0",
     "com/totalcross/tooling/tooling-core/0.1.0-beta.1/tooling-core-0.1.0-beta.1-javadoc.jar": "76db3aa6cdf92114a22664fd0ce649b444f1d86940b607c04771f7f28e017c4f",
-    "com/totalcross/tooling/tooling-core/0.1.0-beta.1/tooling-core-0.1.0-beta.1-sources.jar": "bbc9bbb9ae7ecc1197cd9cc8a6ee742d7df7b159ef4bde23135e702d0c66a1c2",
-    "com/totalcross/tooling/tooling-core/0.1.0-beta.1/tooling-core-0.1.0-beta.1.jar": "e9a67a661b0b45ffd8fca890fa235f7d63f7f9d2285ea19f54156820ce75a650",
-    "com/totalcross/tooling/tooling-core/0.1.0-beta.1/tooling-core-0.1.0-beta.1.module": "0b67d45672ee6185422ba5e99219a86e13a2a732c27522b2633622faa76eb8ec",
+    "com/totalcross/tooling/tooling-core/0.1.0-beta.1/tooling-core-0.1.0-beta.1-sources.jar": "2bfb60686203530e671bf0e288523a802ea048acbc1e1473cbffda0c6bbc0bf0",
+    "com/totalcross/tooling/tooling-core/0.1.0-beta.1/tooling-core-0.1.0-beta.1.jar": "9d70a43ea17315799dc1cf5e46f5553f5ef2bcb6d7393e3b2fed23121a341875",
+    "com/totalcross/tooling/tooling-core/0.1.0-beta.1/tooling-core-0.1.0-beta.1.module": "b52a8b27bb8093c714fbdc7db4b669206c5a2a32537f7205703f270d6cf107f5",
     "com/totalcross/tooling/tooling-core/0.1.0-beta.1/tooling-core-0.1.0-beta.1.pom": "909f6f98fd2d71e41d307ceee2473dacc0f89059d5eede080cc2cc6a795b097d",
     "com/totalcross/tooling/tooling-project-conversion/0.1.0-beta.1/tooling-project-conversion-0.1.0-beta.1-javadoc.jar": "90ea8091614a3f14ecfafe7a44dbce7f5d6d4e925574771dda0ecc045b8a5620",
     "com/totalcross/tooling/tooling-project-conversion/0.1.0-beta.1/tooling-project-conversion-0.1.0-beta.1-sources.jar": "a2d36803ac8c9313ae00e77996ec263c5a974b1103a9b80d25b855b009b1f094",
@@ -143,9 +143,9 @@
     "com/totalcross/totalcross-gradle-plugin/0.1.0-beta.1/totalcross-gradle-plugin-0.1.0-beta.1.jar": "44707a1781905db7e6120b963bb95f46d68abfd7db9b0cab76e32ae96b13afe5",
     "com/totalcross/totalcross-gradle-plugin/0.1.0-beta.1/totalcross-gradle-plugin-0.1.0-beta.1.module": "337bf145a295522ea3434122d2650b46910c11a2755493d0022c68168ee3e0e4",
     "com/totalcross/totalcross-gradle-plugin/0.1.0-beta.1/totalcross-gradle-plugin-0.1.0-beta.1.pom": "5f19db797b5270f47756b7f8323d34a824e11a7b480261a3ed96a4dc6acf3ee2",
-    "com/totalcross/totalcross-maven-plugin/2.0.4-beta.1/totalcross-maven-plugin-2.0.4-beta.1-javadoc.jar": "70ebb506b0dd46f769f238b1c35fdc58e5a9261425472a54d396ec5351e53951",
+    "com/totalcross/totalcross-maven-plugin/2.0.4-beta.1/totalcross-maven-plugin-2.0.4-beta.1-javadoc.jar": "6ebf8ebaa7674cb59f4f2c270e984ab246385b826a8e38a32fa893c38ac02a4b",
     "com/totalcross/totalcross-maven-plugin/2.0.4-beta.1/totalcross-maven-plugin-2.0.4-beta.1-sources.jar": "8701d87fc62a23e3194a513611cdfac40d1a7c5fe790afc66572fed23f082bb8",
-    "com/totalcross/totalcross-maven-plugin/2.0.4-beta.1/totalcross-maven-plugin-2.0.4-beta.1.jar": "ca859e6453af4d0fcd765b530af67b75682947cb4261bf7126c75d203a76fd66",
+    "com/totalcross/totalcross-maven-plugin/2.0.4-beta.1/totalcross-maven-plugin-2.0.4-beta.1.jar": "b0721905358757d9c2da7494be5c62f58ac98db8d442eb316bffcf01c1b3d059",
     "com/totalcross/totalcross-maven-plugin/2.0.4-beta.1/totalcross-maven-plugin-2.0.4-beta.1.pom": "4fffbe58055c27a1b0007c8ea639ebdcd96b1843b2ac984f9a087e665b39adfa"
   }
 }
