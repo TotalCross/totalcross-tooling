@@ -76,6 +76,13 @@ async function pruneDependencyTests(root) {
         }
     }
     await visit(root);
+    // Build-time test inputs only. Keep runtime modules and third-party notices.
+    for (const file of [
+        'cpu-features/deps/cpu_features/cmake/googletest.CMakeLists.txt.in',
+        'cpu-features/deps/cpu_features/ndk_compat/ndk-compat-test.c',
+        'cpu-features/deps/cpu_features/scripts/test_integration.sh',
+        'safer-buffer/tests.js', 'xml-js/bin/test.json', 'xml-js/bin/test.xml', 'xml-js/types/xml-js-tests.ts'
+    ]) await fs.rm(path.join(root, file), {force: true});
 }
 
 async function pruneExtensionOutput(extensionRoot) {

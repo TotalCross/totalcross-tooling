@@ -33,6 +33,7 @@ const required = [
     'extension/node_modules/bcrypt-pbkdf/LICENSE'
 ];
 const forbidden = [
+    /\/(?:googletest\.CMakeLists\.txt\.in|ndk-compat-test\.c|test_integration\.sh|safer-buffer\/tests\.js|xml-js\/(?:bin\/test\.(?:xml|json)|types\/xml-js-tests\.ts))$/,
     /^extension\/(?:src|tests|\.vscode|\.vscode-test|\.github|\.agent)\//,
     /^extension\/out\/test\//,
     /^extension\/out\/.*\.map$/,
