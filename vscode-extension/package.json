@@ -182,13 +182,11 @@
 		"test:vsix": "npm run verify:vsix && node ./out/test/runTest.js --vsix totalcross-preview.vsix"
 	},
 	"devDependencies": {
-		"@types/glob": "^7.1.1",
 		"@types/mocha": "^10.0.10",
 		"@types/node": "20.11.0",
 		"@types/vscode": "1.85.0",
 		"@vscode/test-electron": "^2.5.2",
-		"glob": "^7.1.5",
-		"mocha": "^11.7.6",
+		"mocha": "^12.0.3",
 		"typescript": "5.3.3"
 	},
 	"dependencies": {
@@ -200,8 +198,8 @@
 	},
 	"overrides": {
 		"mocha": {
-			"diff": "8.0.3",
-			"serialize-javascript": "7.0.5"
+			"glob": "15.0.5",
+			"minimatch": "11.0.13"
 		}
 	}
 }
