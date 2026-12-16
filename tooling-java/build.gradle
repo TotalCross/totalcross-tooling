@@ -3,15 +3,32 @@
 
 allprojects {
     group = 'com.totalcross.tooling'
-    version = providers.gradleProperty('toolingVersion').orElse('0.1.0-SNAPSHOT').get()
+    version = providers.gradleProperty('toolingVersion').orElse('0.1.0-beta.1').get()
     repositories {
         mavenCentral()
     }
 }
 
 subprojects {
+    plugins.withId('java') {
+        java {
+            withSourcesJar()
+            withJavadocJar()
+        }
+    }
     plugins.withId('maven-publish') {
+        apply plugin: 'signing'
         publishing {
+            publications.withType(MavenPublication).configureEach {
+                pom {
+                    name = project.name
+                    description = "TotalCross ${project.name} module."
+                    url = 'https://github.com/TotalCross/totalcross-tooling'
+                    licenses { license { name = 'Apache License, Version 2.0'; url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'; distribution = 'repo' } }
+                    developers { developer { id = 'totalcross'; name = 'TotalCross maintainers'; organization = 'Amalgam Solucoes em TI Ltda.' } }
+                    scm { url = 'https://github.com/TotalCross/totalcross-tooling' }
+                }
+            }
             repositories {
                 maven {
                     name = 'staging'
@@ -19,6 +36,13 @@ subprojects {
                         .map { uri(it) }
                         .orElse(rootProject.layout.buildDirectory.dir('staging-repository'))
                 }
+            }
+        }
+        if (providers.gradleProperty('signingKey').isPresent()) {
+            signing {
+                useInMemoryPgpKeys(providers.gradleProperty('signingKey').get(),
+                    providers.gradleProperty('signingPassword').orElse('').get())
+                sign publishing.publications
             }
         }
     }

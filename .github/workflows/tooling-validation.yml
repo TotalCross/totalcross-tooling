@@ -6,7 +6,7 @@ name: Tooling validation
 on:
   pull_request:
   push:
-    branches: [main, migration/consolidate-tooling]
+    branches: [main, migration/consolidate-tooling, 'release/**']
 
 jobs:
   changes:
@@ -15,6 +15,7 @@ jobs:
       maven: ${{ steps.filter.outputs.maven }}
       vscode: ${{ steps.filter.outputs.vscode }}
       gradle: ${{ steps.filter.outputs.gradle }}
+      tooling: ${{ steps.filter.outputs.tooling }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -24,6 +25,7 @@ jobs:
             maven: ['maven-plugin/**', 'tools/**', 'migration/license-provenance.json']
             vscode: ['vscode-extension/**', 'tools/**', 'migration/license-provenance.json']
             gradle: ['gradle-plugin/**', 'tools/**', 'migration/license-provenance.json']
+            tooling: ['tooling-java/**', 'maven-plugin/**', 'tools/**', 'migration/license-provenance.json']
   maven-plugin:
     needs: changes
     if: needs.changes.outputs.maven == 'true'
@@ -54,3 +56,14 @@ jobs:
         with: {distribution: zulu, java-version: '17'}
       - run: ./gradlew clean test publishToMavenLocal --console=plain
         working-directory: gradle-plugin
+  tooling-java:
+    needs: changes
+    if: needs.changes.outputs.tooling == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew clean test publishToMavenLocal --console=plain
+        working-directory: tooling-java

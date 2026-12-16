@@ -9,8 +9,8 @@ plugins {
 }
 
 group = 'com.totalcross'
-def pluginVersion = providers.gradleProperty('pluginVersion').orElse('0.1.0-SNAPSHOT')
-def toolingVersion = providers.gradleProperty('toolingVersion').orElse('0.1.0-SNAPSHOT')
+def pluginVersion = providers.gradleProperty('pluginVersion').orElse('0.1.0-beta.1')
+def toolingVersion = providers.gradleProperty('toolingVersion').orElse('0.1.0-beta.1')
 def releaseMode = providers.gradleProperty('releaseMode').map { it.toBoolean() }.orElse(false)
 def toolingRepository = providers.gradleProperty('toolingRepository')
 version = pluginVersion.get()
