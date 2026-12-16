@@ -15,17 +15,26 @@ class ReflectiveRuntimeBridgeTest {
     List<com.totalcross.tooling.protocol.FrameData> frames = new ArrayList<>();
     bridge.start("previewfixture.PreviewMainWindow", new String[0], frames::add);
 
-    bridge.show("previewfixture.PreviewMainWindow");
-    assertEquals("main-window", Launcher.last.action);
-    assertTrue(Launcher.last.prepared);
+    assertEquals("", Launcher.last.action);
 
     bridge.show("previewfixture.PreviewContainer");
     assertEquals("container", Launcher.last.action);
 
     bridge.show("previewfixture.PreviewControl");
     assertEquals("control", Launcher.last.action);
-    assertEquals(4, frames.size());
-    assertEquals(3, Launcher.last.pumpCount);
+    assertEquals(5, frames.size());
+    assertEquals(0, Launcher.last.pumpCount);
+  }
+
+  @Test
+  void reportsMainWindowFallbackBeforeMutatingTheSimulator() {
+    ReflectiveRuntimeBridge bridge = new ReflectiveRuntimeBridge(getClass().getClassLoader());
+    bridge.start("previewfixture.PreviewMainWindow", new String[0], ignored -> { });
+
+    IllegalStateException fallback = assertThrows(IllegalStateException.class,
+        () -> bridge.show("previewfixture.PreviewMainWindow"));
+    assertTrue(fallback.getMessage().startsWith("MAIN_WINDOW:"));
+    assertEquals("", Launcher.last.action);
   }
 
   @Test

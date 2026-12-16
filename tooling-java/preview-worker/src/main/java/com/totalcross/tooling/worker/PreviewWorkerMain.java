@@ -23,9 +23,12 @@ public final class PreviewWorkerMain {
       }
     }
     ClassLoader parent = Thread.currentThread().getContextClassLoader();
-    try (URLClassLoader applicationLoader = new URLClassLoader(urls.toArray(URL[]::new), parent);
+    try (URLClassLoader applicationLoader = new PreviewApplicationClassLoader(urls.toArray(URL[]::new), parent);
          Socket socket = new Socket("127.0.0.1", Integer.parseInt(args[0]))) {
       new PreviewWorkerSession(socket, args[1], new ReflectiveRuntimeBridge(applicationLoader)).run();
+    } finally {
+      // TotalCross applications may leave non-daemon threads behind after STOP or EOF.
+      System.exit(0);
     }
   }
 }

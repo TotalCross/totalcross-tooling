@@ -16,6 +16,9 @@ public final class PreviewWorkerSession implements AutoCloseable {
   private final DataOutputStream output;
   private final Object frameMonitor = new Object();
   private long frameCount;
+  private volatile long activeRequestId;
+  private boolean largeFrames;
+  private final ProtocolCodec.FrameWriter frameWriter = new ProtocolCodec.FrameWriter();
 
   public PreviewWorkerSession(Socket socket, String token, WorkerRuntime runtime) throws IOException {
     this.socket = socket;
@@ -26,11 +29,12 @@ public final class PreviewWorkerSession implements AutoCloseable {
   }
 
   public void run() throws IOException {
-    SessionAuthenticator.authenticate(input, token);
+    ProtocolMessage hello = SessionAuthenticator.authenticate(input, token);
+    largeFrames = ProtocolCodec.LARGE_FRAMES.equals(text(hello));
     send(MessageType.READY, 0, "authenticated".getBytes(StandardCharsets.UTF_8));
     try {
       ProtocolMessage message;
-      while ((message = ProtocolCodec.read(input)) != null) {
+      while ((message = ProtocolCodec.read(input, largeFrames)) != null) {
         dispatch(message);
         if (message.type() == MessageType.STOP) break;
       }
@@ -45,6 +49,7 @@ public final class PreviewWorkerSession implements AutoCloseable {
       switch (message.type()) {
         case START -> {
           String[] values = text(message).split("\\n", -1);
+          activeRequestId = message.requestId();
           send(MessageType.READY, message.requestId(), new byte[0]);
           runtime.start(values[0], java.util.Arrays.copyOfRange(values, 1, values.length), this::sendFrame);
         }
@@ -63,6 +68,7 @@ public final class PreviewWorkerSession implements AutoCloseable {
         }
         case SHOW -> {
           long previousFrames = frameCount();
+          activeRequestId = message.requestId();
           runtime.show(text(message));
           awaitFrameAfter(previousFrames, "selected component");
           send(MessageType.SHOW_READY, message.requestId(), new byte[0]);
@@ -89,7 +95,7 @@ public final class PreviewWorkerSession implements AutoCloseable {
 
   private void sendFrame(FrameData frame) {
     try {
-      send(MessageType.FRAME, 0, frame.encode());
+      synchronized (output) { frameWriter.write(output, largeFrames ? activeRequestId : 0, token, frame, largeFrames); }
       synchronized (frameMonitor) {
         frameCount++;
         frameMonitor.notifyAll();

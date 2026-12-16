@@ -14,6 +14,7 @@ public final class Launcher {
   public boolean prepared;
   public int pumpCount;
   private final PreviewFrameSink sink;
+  private final EventLoop eventLoop = new EventLoop();
 
   public Launcher(PreviewFrameSink sink) {
     this.sink = sink;
@@ -26,6 +27,11 @@ public final class Launcher {
   public void showContainer(Container container) { action = "container"; present(); }
   public void showControl(Control control) { action = "control"; present(); }
   public void pumpEvents() { pumpCount++; }
+  public void updateScreen() { present(); }
+
+  public static final class EventLoop {
+    public boolean invoke(Runnable task, long timeoutMillis) { task.run(); return true; }
+  }
 
   private void present() { sink.present(new PreviewFrame()); }
 }
