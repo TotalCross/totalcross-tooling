@@ -37,7 +37,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew --no-daemon --max-workers=2 -PtoolingVersion=0.1.0-beta.1 -PstagingRepo=file://${{ github.workspace }}/tooling-java/build/staging-repository publishAllPublicationsToStagingRepository
         working-directory: tooling-java
-      - run: mvn --batch-mode --no-transfer-progress -DreleaseMode=true -Dtooling.repository=file://${{ github.workspace }}/tooling-java/build/staging-repository test package
+      - run: mvn --batch-mode --no-transfer-progress -DreleaseMode=true -Dtooling.repository=file://${{ github.workspace }}/tooling-java/build/staging-repository -Dmaven.repo.local="$RUNNER_TEMP/maven-it" -Pinvoker-it verify
         working-directory: maven-plugin
   vscode-extension:
     needs: changes
@@ -47,6 +47,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: '25'}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew --no-daemon --max-workers=2 -PtoolingVersion=0.1.0-beta.1 :tooling-cli:fatJar
         working-directory: tooling-java

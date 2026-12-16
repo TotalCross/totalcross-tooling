@@ -14,7 +14,7 @@
     <version>${revision}</version>
     <name>totalcross-maven-plugin</name>
     <description>TotalCross Maven build and preview integration plugin.</description>
-    <url>http://maven.apache.org</url>
+    <url>https://totalcross.com</url>
     <packaging>maven-plugin</packaging>
 
     <licenses>
@@ -102,6 +102,47 @@
     </dependencies>
 
     <profiles>
+        <profile>
+            <id>invoker-it</id>
+            <properties>
+                <invoker.settingsFile>${project.basedir}/src/it/settings.xml</invoker.settingsFile>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-invoker-plugin</artifactId>
+                        <version>3.8.1</version>
+                        <configuration>
+                            <projectsDirectory>${project.basedir}/src/it</projectsDirectory>
+                            <cloneProjectsTo>${project.build.directory}/invoker</cloneProjectsTo>
+                            <pomIncludes><pomInclude>preview-model/pom.xml</pomInclude></pomIncludes>
+                            <localRepositoryPath>${maven.repo.local}</localRepositoryPath>
+                            <settingsFile>${invoker.settingsFile}</settingsFile>
+                            <postBuildHookScript>verify.groovy</postBuildHookScript>
+                            <failIfNoProjects>true</failIfNoProjects>
+                            <streamLogsOnFailures>true</streamLogsOnFailures>
+                            <properties>
+                                <releaseMode>true</releaseMode>
+                                <tooling.repository>${tooling.repository}</tooling.repository>
+                            </properties>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>install-plugin-for-invoker</id>
+                                <phase>pre-integration-test</phase>
+                                <goals><goal>install</goal></goals>
+                            </execution>
+                            <execution>
+                                <id>maven-consumer-integration-test</id>
+                                <phase>integration-test</phase>
+                                <goals><goal>run</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <profile>
             <id>release-staging</id>
             <activation>
