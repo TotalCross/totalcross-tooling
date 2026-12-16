@@ -165,7 +165,7 @@ class ToolingCoreTest {
                 .deploy(request);
         assertFalse(result.succeeded());
         assertEquals(7, result.exitCode());
-        assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().length() <= 1024 * 1024));
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("output truncated")));
         assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("code 7")));
     }
 
@@ -217,6 +217,14 @@ class ToolingCoreTest {
         Thread.sleep(250);
         assertFalse(ProcessHandle.of(descendantPid).map(ProcessHandle::isAlive).orElse(false),
                 "deployment descendant survived interruption");
+    }
+
+    @Test
+    void legacyDeployRejectsNonPositiveTimeout() {
+        assertThrows(IllegalArgumentException.class, () -> new LegacyDeployService(
+                new DeployToolchain(List.of(Path.of("deploy.jar"))), Duration.ZERO));
+        assertThrows(IllegalArgumentException.class, () -> new LegacyDeployService(
+                new DeployToolchain(List.of(Path.of("deploy.jar"))), Duration.ofSeconds(-1)));
     }
 
     private static void zip(Path path, String entry, String content) throws IOException {

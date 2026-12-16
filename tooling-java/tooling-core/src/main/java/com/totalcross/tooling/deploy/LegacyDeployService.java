@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Runs legacy deployment in a disposable JVM. */
 public final class LegacyDeployService implements DeployService {
@@ -24,6 +25,9 @@ public final class LegacyDeployService implements DeployService {
     }
 
     public LegacyDeployService(DeployToolchain toolchain, Duration timeout) {
+        if (timeout == null || timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException("Deployment timeout must be positive");
+        }
         this.toolchain = toolchain;
         this.timeout = timeout;
     }
@@ -37,8 +41,10 @@ public final class LegacyDeployService implements DeployService {
             builder.directory(request.sdkInstallation().toFile());
             builder.redirectErrorStream(true);
             Process process = builder.start();
+            process.getOutputStream().close();
             ByteArrayOutputStream output = new ByteArrayOutputStream();
-            Thread reader = new Thread(() -> drain(process, output), "totalcross-deploy-output");
+            AtomicBoolean truncated = new AtomicBoolean();
+            Thread reader = new Thread(() -> drain(process, output, truncated), "totalcross-deploy-output");
             reader.setDaemon(true);
             reader.start();
             boolean finished;
@@ -52,7 +58,7 @@ public final class LegacyDeployService implements DeployService {
                 stop(process);
                 Thread.currentThread().interrupt();
                 diagnostics.add(error("Deployment was interrupted"));
-                addOutput(diagnostics, output);
+                addOutput(diagnostics, output, truncated.get());
                 return result(1, before, request, diagnostics);
             }
             try { reader.join(2000); }
@@ -61,7 +67,7 @@ public final class LegacyDeployService implements DeployService {
                 diagnostics.add(error("Interrupted while collecting deployment output"));
                 return result(1, before, request, diagnostics);
             }
-            addOutput(diagnostics, output);
+            addOutput(diagnostics, output, truncated.get());
             int code = finished ? process.exitValue() : 1;
             if (finished && code != 0) diagnostics.add(error("Deployment exited with code " + code));
             return result(code, before, request, diagnostics);
@@ -76,6 +82,8 @@ public final class LegacyDeployService implements DeployService {
         if (!Files.isRegularFile(javaExecutable)) throw new IOException("Tooling JDK java executable is missing: " + javaExecutable);
         List<String> args = new ArrayList<>();
         args.add(javaExecutable.toAbsolutePath().toString());
+        args.add("-Djava.awt.headless=true");
+        args.add("-Dapple.awt.UIElement=true");
         if (request.platforms().contains(DeployPlatform.ANDROID)) {
             Path protoc = toolchain.protoc();
             Path bundletool = toolchain.bundletool();
@@ -108,30 +116,37 @@ public final class LegacyDeployService implements DeployService {
         return args;
     }
 
-    private static void drain(Process process, ByteArrayOutputStream output) {
+    private static void drain(Process process, ByteArrayOutputStream output, AtomicBoolean truncated) {
         byte[] buffer = new byte[8192];
         try (var input = process.getInputStream()) {
             int count;
             while ((count = input.read(buffer)) >= 0) synchronized (output) {
                 int retain = Math.min(count, Math.max(0, OUTPUT_LIMIT - output.size()));
                 output.write(buffer, 0, retain);
+                if (retain < count) truncated.set(true);
             }
         } catch (IOException ignored) { }
     }
 
-    private static void addOutput(List<DeployDiagnostic> diagnostics, ByteArrayOutputStream output) {
+    private static void addOutput(List<DeployDiagnostic> diagnostics, ByteArrayOutputStream output,
+                                  boolean truncated) {
         synchronized (output) {
-            if (output.size() > 0) diagnostics.add(new DeployDiagnostic(DeployDiagnostic.Severity.INFO,
-                    output.toString(java.nio.charset.StandardCharsets.UTF_8)));
+            if (output.size() > 0 || truncated) {
+                String text = output.toString(java.nio.charset.StandardCharsets.UTF_8);
+                if (truncated) text += "\n[deployment output truncated at 1048576 bytes]";
+                diagnostics.add(new DeployDiagnostic(DeployDiagnostic.Severity.INFO, text));
+            }
         }
     }
 
     private static void stop(Process process) {
-        process.descendants().forEach(ProcessHandle::destroy);
+        if (!process.isAlive()) return;
+        List<ProcessHandle> descendants = process.descendants().toList();
+        descendants.forEach(ProcessHandle::destroy);
         process.destroy();
         try { if (!process.waitFor(500, TimeUnit.MILLISECONDS)) process.destroyForcibly(); }
         catch (InterruptedException ignored) { process.destroyForcibly(); Thread.currentThread().interrupt(); }
-        process.descendants().forEach(ProcessHandle::destroyForcibly);
+        descendants.stream().filter(ProcessHandle::isAlive).forEach(ProcessHandle::destroyForcibly);
     }
 
     private static DeployDiagnostic error(String message) {
