@@ -15,14 +15,16 @@ class ReflectiveRuntimeBridgeTest {
     List<com.totalcross.tooling.protocol.FrameData> frames = new ArrayList<>();
     bridge.start("previewfixture.PreviewMainWindow", new String[0], frames::add);
 
+    assertEquals(1, frames.size(), "startup publishes only the event-loop render-fence frame");
     assertEquals("", Launcher.last.action);
 
     bridge.show("previewfixture.PreviewContainer");
+    assertEquals(2, frames.size(), "SHOW publishes only its event-loop render-fence frame");
     assertEquals("container", Launcher.last.action);
 
     bridge.show("previewfixture.PreviewControl");
     assertEquals("control", Launcher.last.action);
-    assertEquals(5, frames.size());
+    assertEquals(3, frames.size());
     assertEquals(0, Launcher.last.pumpCount);
   }
 
@@ -35,6 +37,23 @@ class ReflectiveRuntimeBridgeTest {
         () -> bridge.show("previewfixture.PreviewMainWindow"));
     assertTrue(fallback.getMessage().startsWith("MAIN_WINDOW:"));
     assertEquals("", Launcher.last.action);
+  }
+
+  @Test
+  void reportsPublicApiExecutionFailureWithoutMainWindowFallback() {
+    ReflectiveRuntimeBridge bridge = new ReflectiveRuntimeBridge(getClass().getClassLoader());
+    bridge.start("previewfixture.PreviewMainWindow", new String[0], ignored -> { });
+    Launcher.failShow = true;
+    try {
+      IllegalStateException failure = assertThrows(IllegalStateException.class,
+          () -> bridge.show("previewfixture.PreviewContainer"));
+      assertTrue(failure.getMessage().contains("public TotalCross preview show API failed"));
+      assertFalse(failure.getMessage().startsWith("MAIN_WINDOW:"));
+      assertEquals("container", Launcher.last.action);
+    } finally {
+      Launcher.failShow = false;
+      bridge.close();
+    }
   }
 
   @Test

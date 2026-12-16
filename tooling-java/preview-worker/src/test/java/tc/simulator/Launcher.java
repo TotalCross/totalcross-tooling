@@ -10,6 +10,7 @@ import totalcross.ui.MainWindow;
 
 public final class Launcher {
   public static Launcher last;
+  public static boolean failShow;
   public String action = "";
   public boolean prepared;
   public int pumpCount;
@@ -24,7 +25,11 @@ public final class Launcher {
 
   public void preparePreviewMainWindowReload() { prepared = true; }
   public void replaceMainWindow(MainWindow mainWindow, String args) { action = "main-window"; present(); }
-  public void showContainer(Container container) { action = "container"; present(); }
+  public void showContainer(Container container) {
+    action = "container";
+    if (failShow) throw new IllegalStateException("public show failure");
+    present();
+  }
   public void showControl(Control control) { action = "control"; present(); }
   public void pumpEvents() { pumpCount++; }
   public void updateScreen() { present(); }

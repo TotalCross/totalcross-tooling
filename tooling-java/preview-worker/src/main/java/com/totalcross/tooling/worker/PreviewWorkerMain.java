@@ -23,12 +23,15 @@ public final class PreviewWorkerMain {
       }
     }
     ClassLoader parent = Thread.currentThread().getContextClassLoader();
+    int exitCode = 0;
     try (URLClassLoader applicationLoader = new PreviewApplicationClassLoader(urls.toArray(URL[]::new), parent);
          Socket socket = new Socket("127.0.0.1", Integer.parseInt(args[0]))) {
       new PreviewWorkerSession(socket, args[1], new ReflectiveRuntimeBridge(applicationLoader)).run();
-    } finally {
-      // TotalCross applications may leave non-daemon threads behind after STOP or EOF.
-      System.exit(0);
+    } catch (Throwable failure) {
+      failure.printStackTrace(System.err);
+      exitCode = 1;
     }
+    // TotalCross applications may leave non-daemon threads behind after STOP or EOF.
+    System.exit(exitCode);
   }
 }
