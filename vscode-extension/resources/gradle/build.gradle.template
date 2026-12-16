@@ -12,9 +12,6 @@ group = '${'groupid'}'
 version = '1.0.0'
 
 repositories {
-    maven {
-        url = uri('https://maven.totalcross.com/artifactory/repo1')
-    }
     mavenCentral()
 }
 

@@ -8,7 +8,7 @@ import * as https from 'https';
 const fs = require('fs-extra');
 const xmlParser = require('xml-js');
 
-const TOTALCROSS_SDK_METADATA_URL = 'https://maven.totalcross.com/artifactory/repo1/com/totalcross/totalcross-sdk/maven-metadata.xml';
+const TOTALCROSS_SDK_METADATA_URL = 'https://repo.maven.apache.org/maven2/com/totalcross/totalcross-sdk/maven-metadata.xml';
 
 export function metadataVersions(metadata: string): string[] {
     const document = JSON.parse(xmlParser.xml2json(metadata, {compact: true}));
