@@ -15,7 +15,9 @@ Phase C.1 is active. Follow [08W](../plans/unified-tooling-preview/08w-phase-c1.
 [measured evidence](../evidence/unified-tooling-preview-08v.md) and the
 [updated manifest](../reports/unified-tooling-preview-pre-ir-beta-1-manifest.json).
 Resume in $HOME/repos/totalcross-recovery-ab/phase-c on
-release/0.1.0-beta.1-phase-c. Final executable source is
+release/0.1.0-beta.1-phase-c. Preview 5 (fddfa1c194a7247ea538a41f161927aee72281ed) is available in
+../deliveries with four examples. Read [08W evidence](../evidence/unified-tooling-preview-08w.md).
+The approved control source is
 ff46aba891ea345916c1fab4476949b3cfd15dab. Use preview 4 in ../deliveries,
 stage-h and verified-results.json in ../phase-c-evidence. The maintainer approved preview 4 on clean Insiders with Red Hat Java.
 Keep that performance and clarify stale content. The server license acceptance was specific to isolated testing.

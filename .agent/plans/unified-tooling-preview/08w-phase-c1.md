@@ -14,7 +14,7 @@ Investigate alternative Java integrations in isolation. Phase D remains closed.
 ## Progress
 
 - [x] Confirm the release baseline, packaged executable, clean branch and SDK.
-- [ ] Ship preview 5 after installed smoke tests and prepare four examples.
+- [x] Ship preview 5 after installed smoke tests and prepare four examples.
 - [ ] Verify deployment outcomes and independently test provider strategies.
 - [ ] Compare performance, check release files and record the approval gate.
 
