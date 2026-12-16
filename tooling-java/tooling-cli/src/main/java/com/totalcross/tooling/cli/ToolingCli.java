@@ -99,44 +99,77 @@ public final class ToolingCli {
     try (PreviewReloadCoordinator coordinator = new PreviewReloadCoordinator(Duration.ofSeconds(15))) {
       List<String> worker = workerCommand(toolingJdk.home(), !runWindow);
       String[] sessionRoot = {mainClass};
-      Object frameAccess = new Object();
+      java.util.concurrent.locks.ReentrantLock frameAccess =
+          new java.util.concurrent.locks.ReentrantLock(true);
+      String[] selectedPreview = {mainClass};
       if (!coordinator.reload(() -> candidate(worker, classpath, sessionRoot[0],
           configuration.launcherArgs().toArray(String[]::new)))) {
         throw new IllegalStateException("preview worker did not start: " + coordinator.lastFailure());
       }
       AwtPreviewWindow window = runWindow ? runWindow(coordinator, mainClass) : null;
       ControlLoop.ReloadHandler reloadHandler = (nextMainClass, reloadArgs) -> {
-        synchronized (frameAccess) {
+        frameAccess.lock();
+        try {
           boolean reloaded = coordinator.reload(() -> candidate(worker, classpath, nextMainClass,
               reloadArgs.length == 0 && !configuration.launcherArgs().isEmpty()
                   ? configuration.launcherArgs().toArray(String[]::new) : reloadArgs));
-          if (reloaded) sessionRoot[0] = nextMainClass;
+          if (reloaded) {
+            sessionRoot[0] = nextMainClass;
+            if (!selectedPreview[0].equals(nextMainClass)) coordinator.show(selectedPreview[0]);
+          }
           return reloaded;
+        } catch (Exception failure) {
+          emit("error", outputProject, outputMainClass, failure.getMessage() == null
+              ? failure.getClass().getName() : failure.getMessage());
+          return false;
+        } finally {
+          frameAccess.unlock();
         }
       };
       try (ControlLoop controls = controlFile == null ? null : new ControlLoop(coordinator, controlFile,
           reloadHandler,
           selectedClass -> {
-            synchronized (frameAccess) {
+            frameAccess.lock();
+            try {
               boolean selected = true;
               String selectionError = "";
+              String previousSelection = selectedPreview[0];
               try {
-                coordinator.show(selectedClass);
+                if (selectedClass.equals(sessionRoot[0])) {
+                  selectedPreview[0] = selectedClass;
+                  if (!reloadHandler.reload(selectedClass)) throw new IOException(coordinator.lastFailure());
+                } else {
+                  coordinator.show(selectedClass);
+                }
               } catch (Exception failure) {
-                selected = false;
-                selectionError = failure.getMessage() == null ? failure.getClass().getName() : failure.getMessage();
+                String detail = failure.getMessage() == null ? failure.getClass().getName() : failure.getMessage();
+                if (detail.startsWith("MAIN_WINDOW:")) {
+                  selectedPreview[0] = selectedClass;
+                  if (!reloadHandler.reload(selectedClass)) {
+                    selected = false;
+                    selectionError = detail;
+                  }
+                } else {
+                  selected = false;
+                  selectionError = detail;
+                }
               }
+              if (selected) selectedPreview[0] = selectedClass;
+              else selectedPreview[0] = previousSelection;
               if (selected && frameFile != null) {
                 com.totalcross.tooling.protocol.FrameData selectedFrame = coordinator.nextFrame(Duration.ofSeconds(1));
                 if (selectedFrame == null) {
                   selected = false;
                   selectionError = "selected preview did not provide its promoted frame";
                 } else {
+                  if (window != null) window.present(selectedFrame);
                   writeFrame(frameFile, selectedFrame);
                 }
               }
               writeSelection(selectionFile, selectedClass, selected, selectionError);
               return selected;
+            } finally {
+              frameAccess.unlock();
             }
           },
           error -> emit("error", outputProject, outputMainClass, error));
@@ -152,9 +185,17 @@ public final class ToolingCli {
       boolean frame = false;
       while (coordinator.state() != com.totalcross.tooling.host.PreviewSessionState.CLOSED) {
         com.totalcross.tooling.protocol.FrameData next;
-        synchronized (frameAccess) {
-          next = coordinator.nextFrame(Duration.ofMillis(250));
+        frameAccess.lock();
+        try {
+          try {
+            next = coordinator.nextFrame(Duration.ofMillis(25));
+          } catch (Exception failure) {
+            if (coordinator.state() == com.totalcross.tooling.host.PreviewSessionState.CLOSED) break;
+            throw failure;
+          }
           if (next != null && frameFile != null) writeFrame(frameFile, next);
+        } finally {
+          frameAccess.unlock();
         }
         if (next != null) {
           frame = true;
@@ -393,7 +434,9 @@ public final class ToolingCli {
           Thread.currentThread().interrupt();
           return;
         } catch (Exception failure) {
-          errors.accept(failure.getMessage() == null ? failure.getClass().getName() : failure.getMessage());
+          if (coordinator.state() != PreviewSessionState.CLOSED) {
+            errors.accept(failure.getMessage() == null ? failure.getClass().getName() : failure.getMessage());
+          }
         }
       }
     }

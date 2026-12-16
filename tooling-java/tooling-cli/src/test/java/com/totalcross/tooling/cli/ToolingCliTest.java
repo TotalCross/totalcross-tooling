@@ -88,6 +88,44 @@ class ToolingCliTest {
   }
 
   @Test
+  void missingOutputRootsDoNotWatchProjectAncestorsAndAreObservedWhenCreated() throws Exception {
+    Path project = Files.createTempDirectory("totalcross-output-roots-");
+    Path classes = project.resolve("build/classes/java/main");
+    Path resources = project.resolve("src/main/resources");
+    ProjectModel model = new ProjectModel(BuildTool.MAVEN, project, List.of(), List.of(),
+        List.of(new ResourceRoot(resources)), new ClassOutput(classes), new ClassOutput(project.resolve("target/test-classes")),
+        new DependencyClasspath(List.of()), "sample.MainWindow", "7.3.0", "", "catalog:java-17",
+        new JavaCompatibilityPolicy(17, 17, 17), new RetrolambdaPlan(false, "modern"), List.of(), List.of(), List.of(),
+        new PreviewSessionDescriptor(1, BuildTool.MAVEN, project, project.resolve("preview-session.json"), "sample.MainWindow", "7.3.0"));
+    var changed = new java.util.concurrent.CountDownLatch(1);
+    var recreated = new java.util.concurrent.CountDownLatch(1);
+    java.util.concurrent.atomic.AtomicInteger notifications = new java.util.concurrent.atomic.AtomicInteger();
+    try (ProjectOutputWatcher watcher = new ProjectOutputWatcher(model, path -> {
+      if (notifications.getAndIncrement() == 0) changed.countDown();
+      else recreated.countDown();
+    })) {
+      watcher.start();
+      Files.createDirectories(project.resolve("docs"));
+      Files.writeString(project.resolve("docs/readme.txt"), "unrelated");
+      assertFalse(changed.await(350, java.util.concurrent.TimeUnit.MILLISECONDS));
+      Files.createDirectories(classes);
+      Files.writeString(classes.resolve("MainWindow.class"), "class");
+      assertTrue(changed.await(5, java.util.concurrent.TimeUnit.SECONDS));
+      try (var files = Files.walk(project.resolve("build"))) {
+        files.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+      }
+      Thread.sleep(300);
+      Files.createDirectories(classes);
+      Files.writeString(classes.resolve("MainWindow.class"), "class2");
+      assertTrue(recreated.await(5, java.util.concurrent.TimeUnit.SECONDS));
+    } finally {
+      try (var files = Files.walk(project)) {
+        files.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+      }
+    }
+  }
+
+  @Test
   void buildsTheWorkerJavaCommandFromTheSelectedHome() {
     String executable = ToolingCli.javaExecutable(Path.of("/tmp/selected-jdk"));
     String name = System.getProperty("os.name", "").toLowerCase().startsWith("windows") ? "java.exe" : "java";

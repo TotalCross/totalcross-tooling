@@ -24,6 +24,8 @@ final class ProjectOutputWatcher implements AutoCloseable {
   private final WatchService watcher;
   private final Map<WatchKey, Path> directories = new HashMap<>();
   private final java.util.Set<Path> registered = new java.util.HashSet<>();
+  private final java.util.Set<Path> roots = new java.util.HashSet<>();
+  private final java.util.Set<Path> activeRoots = new java.util.HashSet<>();
   private final Consumer<Path> changed;
   private final ScheduledExecutorService debounce = Executors.newSingleThreadScheduledExecutor(task -> {
     Thread thread = new Thread(task, "totalcross-preview-output-debounce");
@@ -37,10 +39,16 @@ final class ProjectOutputWatcher implements AutoCloseable {
   ProjectOutputWatcher(ProjectModel model, Consumer<Path> changed) throws IOException {
     this.watcher = FileSystems.getDefault().newWatchService();
     this.changed = changed;
-    registerTree(model.classOutput().path());
+    roots.add(model.classOutput().path().toAbsolutePath().normalize());
     model.resourceRoots().forEach(root -> {
-      try { registerTree(root.path()); } catch (IOException ignored) { }
+      roots.add(root.path().toAbsolutePath().normalize());
     });
+    for (Path root : roots) {
+      if (Files.isDirectory(root)) {
+        registerTree(root);
+        activeRoots.add(root);
+      }
+    }
   }
 
   void start() {
@@ -51,12 +59,7 @@ final class ProjectOutputWatcher implements AutoCloseable {
   }
 
   private void registerTree(Path root) throws IOException {
-    if (!Files.isDirectory(root)) {
-      Path ancestor = root.toAbsolutePath().normalize();
-      while (ancestor != null && !Files.isDirectory(ancestor)) ancestor = ancestor.getParent();
-      if (ancestor != null) registerDirectory(ancestor);
-      return;
-    }
+    if (!Files.isDirectory(root)) return;
     try (Stream<Path> paths = Files.walk(root)) {
       for (Path path : paths.filter(Files::isDirectory).toList()) registerDirectory(path);
     }
@@ -74,15 +77,22 @@ final class ProjectOutputWatcher implements AutoCloseable {
     while (running) {
       try {
         WatchKey key = watcher.poll(250, TimeUnit.MILLISECONDS);
+        checkRoots();
         if (key == null) continue;
         Path directory = directories.get(key);
         for (var event : key.pollEvents()) {
           Path changedPath = directory == null ? null : directory.resolve((Path) event.context());
-          if (changedPath != null && event.kind() == StandardWatchEventKinds.ENTRY_CREATE
-              && Files.isDirectory(changedPath)) registerTree(changedPath);
-          if (changedPath != null) scheduleChange(changedPath);
+          if (changedPath != null && relevant(changedPath)) {
+            scheduleChange(changedPath);
+            if (event.kind() == StandardWatchEventKinds.ENTRY_CREATE && Files.isDirectory(changedPath)) {
+              registerTree(changedPath);
+            }
+          }
         }
-        if (!key.reset()) directories.remove(key);
+        if (!key.reset()) {
+          Path removed = directories.remove(key);
+          if (removed != null) registered.remove(removed);
+        }
       } catch (InterruptedException interrupted) {
         Thread.currentThread().interrupt();
         return;
@@ -90,6 +100,31 @@ final class ProjectOutputWatcher implements AutoCloseable {
         // A directory may disappear during a compiler clean or atomic replace.
       }
     }
+  }
+
+  private synchronized void checkRoots() throws IOException {
+    for (Path root : roots) {
+      boolean exists = Files.isDirectory(root);
+      if (exists && activeRoots.add(root)) {
+        registerTree(root);
+        scheduleChange(root);
+      } else if (!exists) {
+        if (activeRoots.remove(root)) {
+          for (var entry : java.util.List.copyOf(directories.entrySet())) {
+            if (entry.getValue().startsWith(root)) {
+              entry.getKey().cancel();
+              directories.remove(entry.getKey());
+              registered.remove(entry.getValue());
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private boolean relevant(Path changedPath) {
+    Path normalized = changedPath.toAbsolutePath().normalize();
+    return roots.stream().anyMatch(normalized::startsWith);
   }
 
   private synchronized void scheduleChange(Path path) {
