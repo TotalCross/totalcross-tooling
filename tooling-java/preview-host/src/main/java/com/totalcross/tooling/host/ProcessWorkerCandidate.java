@@ -22,6 +22,10 @@ public final class ProcessWorkerCandidate implements PreviewReloadCoordinator.Ca
   private final CompletableFuture<FrameData> firstFrame = new CompletableFuture<>();
   private final Object showMonitor = new Object();
   private CompletableFuture<Void> pendingShow;
+  private long generation = 1;
+  private boolean legacyFrames;
+  private long serial = 5;
+  private FrameData selectionFrame;
   private final AtomicReference<Throwable> failure = new AtomicReference<>();
   private final AtomicBoolean started = new AtomicBoolean();
   private final AtomicBoolean closed = new AtomicBoolean();
@@ -91,7 +95,8 @@ public final class ProcessWorkerCandidate implements PreviewReloadCoordinator.Ca
       if (pendingShow != null) throw new IOException("preview selection is already in progress");
       pendingShow = ready;
       try {
-        host.sendShow(className);
+        selectionFrame = null;
+        host.sendShow(className, ++serial);
       } catch (IOException failure) {
         pendingShow = null;
         throw failure;
@@ -99,6 +104,9 @@ public final class ProcessWorkerCandidate implements PreviewReloadCoordinator.Ca
     }
     try {
       ready.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (ExecutionException execution) {
+      if (execution.getCause() instanceof Exception cause) throw cause;
+      throw execution;
     } finally {
       synchronized (showMonitor) {
         if (pendingShow == ready) pendingShow = null;
@@ -119,19 +127,33 @@ public final class ProcessWorkerCandidate implements PreviewReloadCoordinator.Ca
       while ((message = host.session().receive()) != null) {
         if (message.type() == MessageType.FRAME) {
           FrameData frame = FrameData.decode(message.payload());
-          offerLatest(frame);
-          firstFrame.complete(frame);
+          synchronized (showMonitor) {
+            if (!firstFrame.isDone()) legacyFrames = message.requestId() == 0;
+            boolean legacy = legacyFrames && message.requestId() == 0;
+            if (pendingShow != null && (message.requestId() == serial || legacy) && !pendingShow.isDone()) {
+              selectionFrame = frame;
+            } else if (message.requestId() == generation || legacy) {
+              offerLatest(frame);
+              firstFrame.complete(frame);
+            }
+          }
         } else if (message.type() == MessageType.SHOW_READY) {
-          FrameData latest = null;
-          FrameData queued;
-          while ((queued = frames.poll()) != null) latest = queued;
-          if (latest == null) throw new IOException("worker acknowledged selection without a frame");
-          offerLatest(latest);
-          CompletableFuture<Void> ready;
-          synchronized (showMonitor) { ready = pendingShow; }
-          if (ready != null) ready.complete(null);
+          synchronized (showMonitor) {
+            if (pendingShow == null || message.requestId() != serial) continue;
+            if (selectionFrame == null) throw new IOException("worker acknowledged selection without a frame");
+            frames.clear();
+            generation = serial;
+            offerLatest(selectionFrame);
+            selectionFrame = null;
+            pendingShow.complete(null);
+          }
         } else if (message.type() == MessageType.ERROR) {
-          throw new IOException(new String(message.payload(), StandardCharsets.UTF_8));
+          IOException problem = new IOException(new String(message.payload(), StandardCharsets.UTF_8));
+          synchronized (showMonitor) {
+            if (pendingShow == null || message.requestId() != serial) throw problem;
+            selectionFrame = null;
+            pendingShow.completeExceptionally(problem);
+          }
         } else if (message.type() == MessageType.CLOSED) {
           break;
         }

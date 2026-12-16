@@ -110,6 +110,11 @@ public final class ToolingCli {
       ControlLoop.ReloadHandler reloadHandler = (nextMainClass, reloadArgs) -> {
         frameAccess.lock();
         try {
+          if (nextMainClass.equals(sessionRoot[0]) && !selectedPreview[0].equals(nextMainClass)
+              && reloadArgs.length == 0) {
+            coordinator.show(selectedPreview[0]);
+            return true;
+          }
           boolean reloaded = coordinator.reload(() -> candidate(worker, classpath, nextMainClass,
               reloadArgs.length == 0 && !configuration.launcherArgs().isEmpty()
                   ? configuration.launcherArgs().toArray(String[]::new) : reloadArgs));

@@ -66,7 +66,11 @@ public final class PreviewHost implements AutoCloseable {
   }
 
   public void sendShow(String className) throws IOException {
-    session.send(MessageType.SHOW, 6, className.getBytes(StandardCharsets.UTF_8));
+    sendShow(className, 6);
+  }
+
+  void sendShow(String className, long id) throws IOException {
+    session.send(MessageType.SHOW, id, className.getBytes(StandardCharsets.UTF_8));
   }
 
   /** Returns worker diagnostics when the child closes before the protocol reports an error. */

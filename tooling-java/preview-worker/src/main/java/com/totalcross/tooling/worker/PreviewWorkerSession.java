@@ -103,7 +103,7 @@ public final class PreviewWorkerSession implements AutoCloseable {
       String detail = e.getMessage() == null ? e.getClass().getName() : e.getMessage();
       send(MessageType.ERROR, message.requestId(), detail.getBytes(StandardCharsets.UTF_8));
       // Keep the incumbent session available after a rejected selection.
-      if (message.type() == MessageType.SHOW && e instanceof RuntimeException) return;
+      if (message.type() == MessageType.SHOW && (e instanceof RuntimeException || e instanceof LinkageError)) return;
       if (e instanceof Error error) throw error;
       throw new IOException("preview worker command failed", e);
     }

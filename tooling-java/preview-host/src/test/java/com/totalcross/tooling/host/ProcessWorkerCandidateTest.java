@@ -53,6 +53,7 @@ class ProcessWorkerCandidateTest {
       long active = coordinator.activeProcessId();
       assertNotNull(coordinator.nextFrame(Duration.ofSeconds(1)));
 
+      assertThrows(IOException.class, () -> coordinator.show("missing.Component"));
       coordinator.show("example.Screen");
 
       FrameData frame = coordinator.nextFrame(Duration.ofSeconds(1));
@@ -100,6 +101,10 @@ class ProcessWorkerCandidateTest {
             }
           }
           if (message.type() == MessageType.SHOW && "selection".equals(mode)) {
+            if (new String(message.payload(), java.nio.charset.StandardCharsets.UTF_8).startsWith("missing")) {
+              send(output, token, MessageType.ERROR, message.requestId(), new byte[0]);
+              continue;
+            }
             FrameData frame = new FrameData(1, 1, 1, 1, new int[] { 0xffff0000 });
             send(output, token, MessageType.FRAME, 0, frame.encode());
             send(output, token, MessageType.SHOW_READY, message.requestId(), new byte[0]);
