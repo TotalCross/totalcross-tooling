@@ -82,18 +82,22 @@ publishing {
 }
 
 gradlePlugin {
+    website = 'https://totalcross.com'
+    vcsUrl = 'https://github.com/TotalCross/totalcross-tooling'
     plugins {
         application {
             id = 'com.totalcross.application'
             implementationClass = 'com.totalcross.gradle.TotalCrossPlugin'
-            displayName = 'TotalCross Gradle ApplicationPlugin'
+            displayName = 'TotalCross Gradle Application Plugin'
             description = 'Builds TotalCross applications with the TotalCross SDK.'
+            tags.set(['totalcross', 'application', 'mobile'])
         }
         library {
             id = 'com.totalcross.library'
             implementationClass = 'com.totalcross.gradle.TotalCrossLibraryPlugin'
             displayName = 'TotalCross Gradle Library Plugin'
             description = 'Builds TotalCross libraries with the TotalCross SDK.'
+            tags.set(['totalcross', 'library', 'mobile'])
         }
     }
 }

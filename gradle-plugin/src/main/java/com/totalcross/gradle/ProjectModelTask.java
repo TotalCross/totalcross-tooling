@@ -12,9 +12,11 @@ import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.SourceSetContainer;
 import org.gradle.api.tasks.OutputFile;
+import org.gradle.work.DisableCachingByDefault;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.api.file.RegularFileProperty;
 
+@DisableCachingByDefault(because = "The model embeds absolute paths from the consuming project")
 public abstract class ProjectModelTask extends DefaultTask {
     public ProjectModelTask() { getOutputFile().convention(getProject().getLayout().getBuildDirectory().file("totalcross/project-model.json")); }
     @OutputFile public abstract RegularFileProperty getOutputFile();

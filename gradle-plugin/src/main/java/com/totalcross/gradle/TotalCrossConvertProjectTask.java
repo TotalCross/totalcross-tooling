@@ -20,11 +20,15 @@ import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputDirectory;
+import org.gradle.api.tasks.PathSensitive;
+import org.gradle.api.tasks.PathSensitivity;
+import org.gradle.work.DisableCachingByDefault;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.TaskAction;
 
 /** Thin Gradle adapter for the shared conversion engine. */
+@DisableCachingByDefault(because = "Apply mode mutates the consumer project")
 public abstract class TotalCrossConvertProjectTask extends DefaultTask {
     public TotalCrossConvertProjectTask() {
         getMode().convention("ANALYZE");
@@ -34,7 +38,8 @@ public abstract class TotalCrossConvertProjectTask extends DefaultTask {
     }
 
     @Input public abstract Property<String> getMode();
-    @InputDirectory public abstract DirectoryProperty getProjectDirectory();
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE)
+    public abstract DirectoryProperty getProjectDirectory();
     @OutputFile public abstract RegularFileProperty getPlanFile();
     @Optional @Input public abstract Property<String> getSelectedMainWindow();
     @Optional @Input public abstract Property<String> getSelectedSdkVersion();
