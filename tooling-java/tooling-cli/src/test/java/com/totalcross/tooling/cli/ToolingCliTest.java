@@ -20,6 +20,74 @@ import org.junit.jupiter.api.Test;
 
 class ToolingCliTest {
   @Test
+  void boundedControlQueueBackpressuresWithoutDroppingInputTransitions() throws Exception {
+    var queue = new java.util.concurrent.ArrayBlockingQueue<String>(1);
+    queue.put("pointer,2,3,1,true");
+    var appended = new java.util.concurrent.CountDownLatch(1);
+    Thread producer = new Thread(() -> {
+      try {
+        ToolingCli.ControlLoop.enqueue(queue, "key,65,true,0");
+        appended.countDown();
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+      }
+    });
+    producer.start();
+    assertFalse(appended.await(100, java.util.concurrent.TimeUnit.MILLISECONDS));
+    assertEquals("pointer,2,3,1,true", queue.take());
+    assertTrue(appended.await(2, java.util.concurrent.TimeUnit.SECONDS));
+    assertEquals("key,65,true,0", queue.take());
+    producer.join();
+  }
+
+  @Test
+  void controlFileTailerReadsOnlyCompleteAppendedCommandsAndRecoversAfterTruncation() throws Exception {
+    Path file = Files.createTempFile("totalcross-control-tail-", ".txt");
+    try {
+      Files.writeString(file, "stale,ignored\n");
+      ControlFileTailer tailer = new ControlFileTailer(file, true);
+      Files.writeString(file, "key,65,true,0\n", java.nio.file.StandardOpenOption.APPEND);
+      Files.writeString(file, "pointer,1,2,1,true", java.nio.file.StandardOpenOption.APPEND);
+      assertEquals(List.of("key,65,true,0"), tailer.readAvailable());
+      Files.writeString(file, "\n", java.nio.file.StandardOpenOption.APPEND);
+      assertEquals(List.of("pointer,1,2,1,true"), tailer.readAvailable());
+      Files.writeString(file, "stop\n");
+      assertEquals(List.of("stop"), tailer.readAvailable());
+    } finally {
+      Files.deleteIfExists(file);
+    }
+  }
+
+  @Test
+  void outputWatcherNotifiesForClassAndResourceChanges() throws Exception {
+    Path project = Files.createTempDirectory("totalcross-output-watch-");
+    Path classes = Files.createDirectories(project.resolve("build/classes"));
+    Path resources = Files.createDirectories(project.resolve("src/main/resources"));
+    ProjectModel model = new ProjectModel(BuildTool.GRADLE, project, List.of(), List.of(),
+        List.of(new ResourceRoot(resources)), new ClassOutput(classes), new ClassOutput(project.resolve("test-classes")),
+        new DependencyClasspath(List.of()), "sample.MainWindow", "7.3.0", "", "catalog:java-17",
+        new JavaCompatibilityPolicy(17, 17, 17), new RetrolambdaPlan(false, "modern"), List.of(), List.of(), List.of(),
+        new PreviewSessionDescriptor(1, BuildTool.GRADLE, project, project.resolve("preview-session.json"), "sample.MainWindow", "7.3.0"));
+    java.util.concurrent.CountDownLatch changed = new java.util.concurrent.CountDownLatch(1);
+    try (ProjectOutputWatcher watcher = new ProjectOutputWatcher(model, path -> changed.countDown())) {
+      watcher.start();
+      Files.writeString(classes.resolve("MainWindow.class"), "class");
+      assertTrue(changed.await(5, java.util.concurrent.TimeUnit.SECONDS));
+      java.util.concurrent.CountDownLatch resourceChanged = new java.util.concurrent.CountDownLatch(1);
+      // A second watcher confirms that the resource root is registered too.
+      try (ProjectOutputWatcher resourceWatcher = new ProjectOutputWatcher(model, path -> resourceChanged.countDown())) {
+        resourceWatcher.start();
+        Files.writeString(resources.resolve("screen.txt"), "resource");
+        assertTrue(resourceChanged.await(5, java.util.concurrent.TimeUnit.SECONDS));
+      }
+    } finally {
+      try (var files = Files.walk(project)) {
+        files.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+      }
+    }
+  }
+
+  @Test
   void buildsTheWorkerJavaCommandFromTheSelectedHome() {
     String executable = ToolingCli.javaExecutable(Path.of("/tmp/selected-jdk"));
     String name = System.getProperty("os.name", "").toLowerCase().startsWith("windows") ? "java.exe" : "java";

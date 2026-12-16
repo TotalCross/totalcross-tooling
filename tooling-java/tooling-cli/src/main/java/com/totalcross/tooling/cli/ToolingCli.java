@@ -105,16 +105,17 @@ public final class ToolingCli {
         throw new IllegalStateException("preview worker did not start: " + coordinator.lastFailure());
       }
       AwtPreviewWindow window = runWindow ? runWindow(coordinator, mainClass) : null;
+      ControlLoop.ReloadHandler reloadHandler = (nextMainClass, reloadArgs) -> {
+        synchronized (frameAccess) {
+          boolean reloaded = coordinator.reload(() -> candidate(worker, classpath, nextMainClass,
+              reloadArgs.length == 0 && !configuration.launcherArgs().isEmpty()
+                  ? configuration.launcherArgs().toArray(String[]::new) : reloadArgs));
+          if (reloaded) sessionRoot[0] = nextMainClass;
+          return reloaded;
+        }
+      };
       try (ControlLoop controls = controlFile == null ? null : new ControlLoop(coordinator, controlFile,
-          (nextMainClass, reloadArgs) -> {
-            synchronized (frameAccess) {
-              boolean reloaded = coordinator.reload(() -> candidate(worker, classpath, nextMainClass,
-                  reloadArgs.length == 0 && !configuration.launcherArgs().isEmpty()
-                      ? configuration.launcherArgs().toArray(String[]::new) : reloadArgs));
-              if (reloaded) sessionRoot[0] = nextMainClass;
-              return reloaded;
-            }
-          },
+          reloadHandler,
           selectedClass -> {
             synchronized (frameAccess) {
               boolean selected = true;
@@ -138,8 +139,15 @@ public final class ToolingCli {
               return selected;
             }
           },
-          error -> emit("error", outputProject, outputMainClass, error))) {
+          error -> emit("error", outputProject, outputMainClass, error));
+          ProjectOutputWatcher outputWatcher = model == null ? null : new ProjectOutputWatcher(model, path -> {
+            if (!reloadHandler.reload(sessionRoot[0])) {
+              emit("error", outputProject, outputMainClass,
+                  "preview reload failed after output change: " + coordinator.lastFailure());
+            }
+          })) {
         if (controls != null) controls.start();
+        if (outputWatcher != null) outputWatcher.start();
       emitStarted(project, mainClass);
       boolean frame = false;
       while (coordinator.state() != com.totalcross.tooling.host.PreviewSessionState.CLOSED) {
@@ -337,7 +345,7 @@ public final class ToolingCli {
     System.out.println("usage: totalcross-tooling preview|run [--model <file>] [--project <path>] [--config <file>] [--session <file>] [--main <class>] [--classpath <path>] [--jdk-path <home>] [--frame-file <png>] [--control-file <file>] [--once] | stop --pid <pid> | stop --session <file> | convert-project analyze --project <path> [--plan <file>]");
   }
 
-  private static final class ControlLoop implements AutoCloseable {
+  static final class ControlLoop implements AutoCloseable {
     @FunctionalInterface interface ReloadHandler { boolean reload(String mainClass, String... args); }
     @FunctionalInterface interface ShowHandler { boolean show(String className) throws Exception; }
     private final PreviewReloadCoordinator coordinator;
@@ -346,7 +354,7 @@ public final class ToolingCli {
     private final ShowHandler show;
     private final java.util.function.Consumer<String> errors;
     private volatile boolean running = true;
-    private int consumed;
+    private ControlFileTailer tailer;
     private Thread thread;
     private Thread dispatcher;
     private final java.util.concurrent.BlockingQueue<String> pending =
@@ -362,7 +370,7 @@ public final class ToolingCli {
       Path parent = this.file.getParent();
       if (parent != null && !Files.isDirectory(parent)) Files.createDirectories(parent);
       if (!Files.exists(this.file)) Files.createFile(this.file);
-      consumed = Files.readAllLines(this.file, StandardCharsets.UTF_8).size();
+      tailer = new ControlFileTailer(this.file, true);
     }
 
     void start() {
@@ -377,18 +385,7 @@ public final class ToolingCli {
     private void poll() {
       while (running) {
         try {
-          List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-          while (consumed < lines.size()) {
-            String command = lines.get(consumed++);
-            if (!pending.offer(command)) {
-              if (isReplaceable(command)) {
-                pending.poll();
-                pending.offer(command);
-              } else {
-                errors.accept("preview control queue is full; command was rejected");
-              }
-            }
-          }
+          for (String command : tailer.readAvailable()) enqueue(pending, command);
           // Keep editor selection responsive while avoiding a busy loop over
           // the append-only control file.
           Thread.sleep(50);
@@ -401,8 +398,9 @@ public final class ToolingCli {
       }
     }
 
-    private static boolean isReplaceable(String command) {
-      return command.startsWith("resize,") || command.startsWith("pointer,") || command.startsWith("key,");
+    static void enqueue(java.util.concurrent.BlockingQueue<String> queue, String command)
+        throws InterruptedException {
+      queue.put(command);
     }
 
     private void dispatchLoop() {
