@@ -90,6 +90,12 @@ class Session {
         this.model = model;
         this.main = main;
         this.args = config.launcherArgs;
+        // Java import can outlive the editor that requested the first frame.
+        // Reconcile changes that arrived before source roots were known.
+        const latest = vscode.window.activeTextEditor?.document;
+        if (latest && latest !== editor && model.sources.some(dir => isWorkspaceFile(latest.fileName, dir))) {
+            this.target = component(latest) || this.target;
+        }
         this.target ||= component(active) || main;
         this.observer?.dispose();
         if (this.mode !== 'manual') {
@@ -127,7 +133,14 @@ class Session {
                         this.main = name;
                     }
                 }
-                await this.replace(model, name, id);
+                try {
+                    await this.replace(model, name, id);
+                } catch (e) {
+                    // A cold launch may also start on a different MainWindow.
+                    if (id !== this.revision || name === this.main || !message(e).includes('MAIN_WINDOW:')) throw e;
+                    this.main = name;
+                    await this.replace(model, name, id);
+                }
             } catch (e) { if (this.revision === id) this.note(message(e)); }
         };
         if (!this.running) this.running = this.drain();
