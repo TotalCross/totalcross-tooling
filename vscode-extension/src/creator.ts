@@ -11,7 +11,6 @@ import {DEFAULT_GRADLE_PLUGIN_VERSION, generateGradleProject} from './project-ge
 import * as path from 'path';
 
 const validators = require('./validators/creator');
-const DEFAULT_ACTIVATION_KEY = 'TC_REGISTRATION_REMOVED';
 
 const options: vscode.OpenDialogOptions = {
     canSelectMany: false,
@@ -46,7 +45,7 @@ export async function createNewProject(context: vscode.ExtensionContext): Promis
     });
     if(!version) {return;}
     let platforms = await vscode.window.showQuickPick (
-        ['android', 'ios', 'linux', 'linux_arm', 'win32', 'wince'],
+        ['android', 'ios', 'linux', 'linux_arm', 'win32', 'macos'],
         {
             canPickMany: true,
             placeHolder: 'example: linux_arm',
@@ -55,7 +54,6 @@ export async function createNewProject(context: vscode.ExtensionContext): Promis
     );
     if(!platforms || !platforms.length) {return;}
     
-    const activationKey = DEFAULT_ACTIVATION_KEY;
     const gradlePluginVersion = vscode.workspace.getConfiguration('totalcross')
         .get<string>('gradlePluginVersion', DEFAULT_GRADLE_PLUGIN_VERSION);
     const destination = file[0].fsPath;
@@ -65,7 +63,6 @@ export async function createNewProject(context: vscode.ExtensionContext): Promis
             artifactId: artifactID,
             sdkVersion: version,
             platforms,
-            activationKey,
             gradlePluginVersion
         });
         await vscode.commands.executeCommand('vscode.openFolder', file[0]);

@@ -24,7 +24,7 @@ suite('Gradle project generator', () => {
             groupId: 'com.example', artifactId: 'Demo', sdkVersion: '7.3.0', platforms: ['linux'],
             activationKey: 'key', gradlePluginVersion: DEFAULT_GRADLE_PLUGIN_VERSION
         });
-        assert.equal(rendered, "com.example Demo 7.3.0 'linux' key 0.1.0 17");
+        assert.equal(rendered, "com.example Demo 7.3.0 'linux' key 0.1.0-beta.1 17");
     });
 
     test('creates a complete Gradle project without Maven files', async () => {
@@ -32,11 +32,13 @@ suite('Gradle project generator', () => {
         try {
             await generateGradleProject(templateRoot, destination, {
                 groupId: 'com.example.demo', artifactId: 'Demo', sdkVersion: '7.2.2',
-                platforms: ['android', 'linux_arm'], activationKey: 'test-key', gradlePluginVersion: DEFAULT_GRADLE_PLUGIN_VERSION
+                platforms: ['android', 'linux_arm'], gradlePluginVersion: DEFAULT_GRADLE_PLUGIN_VERSION
             });
             const build = await fs.readFile(path.join(destination, 'build.gradle'), 'utf8');
             const settings = await fs.readFile(path.join(destination, 'settings.gradle'), 'utf8');
-            assert.ok(build.includes("id 'com.totalcross.application' version '0.1.0'"));
+            assert.ok(build.includes("id 'com.totalcross.application' version '0.1.0-beta.1'"));
+            const properties = await fs.readFile(path.join(destination, 'gradle.properties'), 'utf8');
+            assert.match(properties, /^totalcrossActivationKey=$/m);
             assert.ok(build.includes("version = '1.0.0'"));
             assert.equal(settings.includes('mavenLocal()'), false);
             assert.ok(build.includes("platforms = ['android', 'linux_arm']"));

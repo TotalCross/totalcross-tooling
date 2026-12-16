@@ -128,13 +128,14 @@ cannot know which build is authoritative.
 
 For a project configured with the `linux_arm` platform, the Gradle plugin writes
 the SSH deployer's install directory beneath
-`build/totalcross/install/linux_arm`, so `TotalCross: Deploy` uses that output
+`build/totalcross/install/linux_arm`, so `TotalCross: Deploy to Device` uses that output
 after packaging.
 
 ## Gradle plugin version
 
-New and migrated projects use the released `0.1.0` TotalCross Gradle plugin
-through public release repositories. To use a later release, set
+New projects contain no default registration key. The default plugin version
+is `0.1.0-beta.1`. Until it is published, use the local packaging examples.
+To use another available version, set
 `totalcross.gradlePluginVersion` to that published version before creating or
 converting the project. Generated projects never add Maven Local implicitly.
 

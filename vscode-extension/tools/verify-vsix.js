@@ -42,6 +42,10 @@ const forbidden = [
     /(?:^|\/)(?:id_rsa|id_ed25519|private[-_]?key|credentials?)(?:\.|$)/i,
     /\.(?:pem|p12|pfx|key)$/i
 ];
+const creator = execFileSync('unzip', ['-p', archive, 'extension/out/creator.js'], {encoding: 'utf8'});
+if (/[a-f0-9]{24}/i.test(creator) || /DEFAULT_ACTIVATION_KEY/.test(creator)) {
+    throw new Error('The project creator must not embed a registration key.');
+}
 const missing = required.filter((entry) => !entries.has(entry));
 const unexpected = Array.from(entries).filter((entry) => forbidden.some((pattern) => pattern.test(entry)));
 if (missing.length || unexpected.length) {
