@@ -205,3 +205,7 @@ Explain the gap between isolated rendering and a fresh project import.
 
 Avoid universal performance, security, platform or leak-freedom claims.
 The owner must approve Phase D and review unresolved public release risks.
+
+Revision 4. The native follow-up verified three application directories
+with release-matched auxiliary assets and the Central SDK. See the last
+section of 08V evidence. Runtime installation checks remain open.

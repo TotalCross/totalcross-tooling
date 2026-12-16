@@ -285,3 +285,27 @@ release shared Java artifacts first, then Maven and Gradle with markers,
 then the Marketplace prerelease. Verify public consumption after each
 step. Record checksums, release notes and rollback. Retire historical
 material only after a separate authorized preservation review.
+
+## Native packaging follow-up
+
+The missing ancillary files were available in the existing Downloads
+archive TotalCross-7.3.0.zip. Its SHA-256
+dc5b9c9b479d80efdde32b66077eea939dbf8494bbe63f67994b18725ef5af46
+matched the official v7.3.0 release asset digest in X/sdk-release.json.
+Run from X with ../py/bin/python native-assets.py UNIQUE. The script
+extracts only selected runtime assets, fonts, launchers and images into
+private storage. It excludes distribution JARs and signing material.
+The compiler and deploy process still use Central SDK 7.3.0.
+
+X/logs/native-assets demonstrates an important negative control. An input
+named mainwindow.jar containing sample.MainWindow returned 0 but produced
+only TCZ files. X/logs/native-app uses the actual examples-4 demo.App and
+App.jar. Linux x64, macOS ARM64 and Windows PE32 each returned 0 and
+produced an executable, VM library and App.tcz with SHA-256
+99fd5432000920e4f7d5b58eae8645c2967dd5ba461a2e62279a5a058fc6a7f6.
+See X/assets-app/{LINUX,MACOS,WIN32}/install and X/logs/native-format.
+The Mac executable passed codesign --verify. These are application
+directories. No launch, install, notarization, publisher identity or
+Windows x64 runtime is certified. A zero exit alone cannot establish
+that a requested native deliverable exists. Keep output inspection
+in the gate. The missing-etc negative result remains valid.
