@@ -22,10 +22,10 @@ jobs:
         id: filter
         with:
           filters: |
-            maven: ['maven-plugin/**', 'tools/**', 'migration/license-provenance.json']
-            vscode: ['vscode-extension/**', 'tools/**', 'migration/license-provenance.json']
-            gradle: ['gradle-plugin/**', 'tools/**', 'migration/license-provenance.json']
-            tooling: ['tooling-java/**', 'maven-plugin/**', 'tools/**', 'migration/license-provenance.json']
+            maven: ['maven-plugin/**', 'tooling-java/**', 'tools/**', 'migration/license-provenance.json', '.github/workflows/tooling-validation.yml']
+            vscode: ['vscode-extension/**', 'tooling-java/**', 'tools/**', 'migration/license-provenance.json', '.github/workflows/tooling-validation.yml']
+            gradle: ['gradle-plugin/**', 'tooling-java/**', 'tools/**', 'migration/license-provenance.json', '.github/workflows/tooling-validation.yml']
+            tooling: ['tooling-java/**', 'tools/**', 'migration/license-provenance.json', '.github/workflows/tooling-validation.yml']
   maven-plugin:
     needs: changes
     if: needs.changes.outputs.maven == 'true'
@@ -34,7 +34,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
-      - run: mvn --batch-mode --no-transfer-progress test package
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon --max-workers=2 -PtoolingVersion=0.1.0-beta.1 -PstagingRepo=file://${{ github.workspace }}/tooling-java/build/staging-repository publishAllPublicationsToStagingRepository
+        working-directory: tooling-java
+      - run: mvn --batch-mode --no-transfer-progress -DreleaseMode=true -Dtooling.repository=file://${{ github.workspace }}/tooling-java/build/staging-repository test package
         working-directory: maven-plugin
   vscode-extension:
     needs: changes
@@ -44,8 +47,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: '25'}
-      - run: npm ci && npm run audit && npm run compile && npm test
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon --max-workers=2 -PtoolingVersion=0.1.0-beta.1 :tooling-cli:fatJar
+        working-directory: tooling-java
+      - run: npm ci && npm run audit && npm run compile && npm run verify:vsix
         working-directory: vscode-extension
+        env:
+          TOTALCROSS_COMPANION_JAR: ${{ github.workspace }}/tooling-java/tooling-cli/build/libs/tooling-cli-0.1.0-beta.1-all.jar
+      - run: xvfb-run --auto-servernum npm test
+        working-directory: vscode-extension
+        if: runner.os == 'Linux'
+      - run: npm test
+        working-directory: vscode-extension
+        if: runner.os != 'Linux'
   gradle-plugin:
     needs: changes
     if: needs.changes.outputs.gradle == 'true'
@@ -54,16 +68,33 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: {distribution: zulu, java-version: '17'}
-      - run: ./gradlew clean test publishToMavenLocal --console=plain
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon --max-workers=2 -PtoolingVersion=0.1.0-beta.1 -PstagingRepo=file://${{ github.workspace }}/tooling-java/build/staging-repository publishAllPublicationsToStagingRepository
+        working-directory: tooling-java
+      - run: ./gradlew clean test validatePlugins -PreleaseMode=true -PtoolingRepository=file://${{ github.workspace }}/tooling-java/build/staging-repository --no-daemon --max-workers=2 --console=plain
         working-directory: gradle-plugin
-  tooling-java:
+  tooling-java-platforms:
     needs: changes
     if: needs.changes.outputs.tooling == 'true'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: macOS ARM64
+          - os: macos-15-intel
+            platform: macOS x64
+          - os: windows-latest
+            platform: Windows x64
+          - os: ubuntu-latest
+            platform: Linux x64
+    name: tooling-java (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew clean test publishToMavenLocal --console=plain
+      - run: ./gradlew test --no-daemon --max-workers=2 --console=plain
         working-directory: tooling-java
+        shell: bash
