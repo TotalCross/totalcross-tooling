@@ -54,6 +54,10 @@ class Session {
             if (m.command === 'build') void this.build();
             if (m.command === 'pointer') this.current?.control(Kind.Pointer, m.values);
             if (m.command === 'key') this.current?.control(Kind.Key, m.values);
+            if (m.command === 'workbench.action.problems' || m.command === 'extension.previewOpenConfig' ||
+                m.command === 'extension.previewSelectMainWindow' || m.command === 'extension.previewDiagnostics') {
+                void vscode.commands.executeCommand(m.command);
+            }
         });
         this.listeners.push(vscode.window.onDidChangeActiveTextEditor(editor => {
             if (!editor || !this.model?.sources.some(root => isWorkspaceFile(editor.document.fileName, root))) return;
@@ -252,6 +256,7 @@ export class PreviewManager {
         panel ??= vscode.window.createWebviewPanel('totalcrossPreview', 'TotalCross Live Preview',
             {viewColumn: vscode.ViewColumn.Beside, preserveFocus: true}, {retainContextWhenHidden: true});
         const session = this.session = new Session(folder, panel, this.jar, this.log);
+        void vscode.commands.executeCommand('setContext', 'totalcross.previewActive', true);
         panel.onDidDispose(() => { if (session === this.session) void this.stop(false); });
         await session.refresh(state?.presentation?.className);
     }
@@ -261,6 +266,7 @@ export class PreviewManager {
         const session = this.session;
         if (session) {
             this.session = undefined;
+            void vscode.commands.executeCommand('setContext', 'totalcross.previewActive', false);
             this.closing = session.close();
             if (dispose) session.panel.dispose();
         }
@@ -287,6 +293,8 @@ export class PreviewManager {
             await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
         }
     }
+
+    get sessionRoot(): string | undefined { return this.session?.folder.uri.fsPath; }
 }
 
 export function registerPreviewCommands(context: vscode.ExtensionContext): PreviewManager {
