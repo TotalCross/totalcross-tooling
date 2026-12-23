@@ -117,9 +117,9 @@ body{padding:0;margin:0}header{display:flex;align-items:center;gap:8px;padding:8
 button{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);border:none;padding:5px 9px;cursor:pointer}
 button:hover{background:var(--vscode-button-secondaryHoverBackground)}
 button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:2px}
-#stale{display:none;padding:8px 12px;color:var(--vscode-errorForeground);background:var(--vscode-inputValidation-errorBackground);border-block:1px solid var(--vscode-inputValidation-errorBorder);font:var(--vscode-font-size) var(--vscode-font-family)}
+#stale{display:none;padding:8px 12px;color:var(--vscode-inputValidation-errorForeground,var(--vscode-foreground));background:var(--vscode-inputValidation-errorBackground);border-block:1px solid var(--vscode-inputValidation-errorBorder);font:var(--vscode-font-size) var(--vscode-font-family)}
 #stale[hidden]{display:none}#stale:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-#stale strong{font-weight:600}#stale span{color:var(--vscode-foreground)}
+#stale strong{font-weight:600}
 #stage{position:relative}canvas{display:block;margin:0 auto;max-width:100%;height:auto;touch-action:none}
 body[data-state="error"] canvas{filter:grayscale(.45) brightness(.68)}
 body:not([data-state="current"]) #stage{pointer-events:none}
