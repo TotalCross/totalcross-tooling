@@ -85,6 +85,20 @@ class TCZUtilsTest {
     }
 
     @Test
+    void repeatedPackagingDoesNotPassItsPreviousTczToTheDeployer() throws Exception {
+        Path jar = archive("demo.jar", "demo/Example.class", "example");
+        TCZUtils utils = new TCZUtils(project());
+        assertEquals(jar, utils.libraryInput("ExampleLib"));
+        utils.addFileToJar(Files.writeString(output.resolve("ExampleLib.tcz"), "previous").toString());
+        try (ZipFile source = new ZipFile(utils.libraryInput("ExampleLib").toFile());
+             ZipFile original = new ZipFile(jar.toFile())) {
+            assertNull(source.getEntry("ExampleLib.tcz"));
+            assertNotNull(source.getEntry("demo/Example.class"));
+            assertNotNull(original.getEntry("ExampleLib.tcz"));
+        }
+    }
+
+    @Test
     void missingOutputFailsTheGoal() throws Exception {
         archive("demo.jar", "demo/Example.class", "example");
         TotalCrossMojo plugin = library("Example", null, null);

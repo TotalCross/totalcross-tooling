@@ -123,6 +123,26 @@ public class TCZUtils {
         return libName.endsWith("Lib") ? libName : libName + "Lib";
     }
 
+    // The Maven JAR plugin may reuse the enriched artifact on the next package.
+    // Never feed the previous TCZ back into tc.Deploy as a resource.
+    Path libraryInput(String deployName) throws IOException {
+        String entry = deployName + ".tcz";
+        try (ZipFile original = new ZipFile(jar.toFile())) {
+            if (original.getEntry(entry) == null) return jar;
+        }
+        Path clean = Files.createTempFile(output, "tc-input-", ".jar");
+        try {
+            Files.copy(jar, clean, StandardCopyOption.REPLACE_EXISTING);
+            try (var zip = FileSystems.newFileSystem(clean)) {
+                Files.delete(zip.getPath("/", entry));
+            }
+            return clean;
+        } catch (IOException | RuntimeException failure) {
+            Files.deleteIfExists(clean);
+            throw failure;
+        }
+    }
+
     public void addFileToJar(String path) throws IOException {
         addFileToJar(path, jar.toString());
     }

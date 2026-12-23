@@ -176,11 +176,16 @@ public class TotalCrossMojo extends AbstractMojo {
         if (activationKey != null && !activationKey.isBlank()) { options.add("/r"); options.add(activationKey); }
         if (certificates != null && !certificates.isBlank()) { options.add("/m"); options.add(certificates); }
         Path input = Paths.get(outputDirectory, finalName + "." + packaging).toAbsolutePath();
-        DeployRequest request = new DeployRequest(input, Paths.get(outputDirectory).toAbsolutePath(), Paths.get(totalcrossHome),
-                Paths.get(jdkPath), selectedPlatforms(), totalcrossLib, DeployLogLevel.NORMAL, options);
-        DeployResult result = new LegacyDeployService(toolchain).deploy(request);
-        result.diagnostics().forEach(diagnostic -> getLog().info(diagnostic.message()));
-        if (!result.succeeded()) throw new MojoExecutionException("Shared TotalCross deploy failed with exit " + result.exitCode());
+        Path source = totalcrossLib ? tczUtils.libraryInput(deployName) : input;
+        try {
+            DeployRequest request = new DeployRequest(source, Paths.get(outputDirectory).toAbsolutePath(), Paths.get(totalcrossHome),
+                    Paths.get(jdkPath), selectedPlatforms(), totalcrossLib, DeployLogLevel.NORMAL, options);
+            DeployResult result = new LegacyDeployService(toolchain).deploy(request);
+            result.diagnostics().forEach(diagnostic -> getLog().info(diagnostic.message()));
+            if (!result.succeeded()) throw new MojoExecutionException("Shared TotalCross deploy failed with exit " + result.exitCode());
+        } finally {
+            if (!source.equals(input)) java.nio.file.Files.deleteIfExists(source);
+        }
     }
 
     private Path deploySdkJar(Artifact sdk) {
