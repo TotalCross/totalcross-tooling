@@ -17,8 +17,8 @@ Follow .agent/PLANS.md. Maintain this plan and review each local commit.
 - [x] Align six Java modules, Maven, Gradle and its two markers at 3.0.0-beta.1.
 - [x] Validate both producers, four consumer pairs and incremental removal.
 - [x] Check installed resize across all three screen types and Linux ARM64 headless execution.
-- [ ] Verify migration and task routing.
-- [ ] Check SDK issue 607, the installed extension, delivery hashes and report.
+- [x] Verify migration and task routing.
+- [x] Check SDK issue 607, the installed extension, delivery hashes and report.
 
 ## Context and Orientation
 
@@ -87,14 +87,83 @@ tests and aligned markers. No assumptions of Java 8 Maven host compatibility.
 
 ## Outcomes & Retrospective
 
-Baseline reproduced. Review candidate hashes and result boundaries before closing.
+The local review build is ready. See .agent/evidence/unified-tooling-preview-08x.md
+for exact source references, fixture hashes, measurements and repeat commands.
+The maintainer should use the VSIX with digest beginning 5fd1af311cd9.
+Do not resume publication from this checkpoint.
 
 ## Editorial Report
 
-Record the gap between a successful build and a consumable library.
+### Editorial Summary
 
-Revision 1. Open C.2 after the independent review and record the failing control.
+A library could build successfully without its native payload. Preview 8
+checks that payload from the producer to the final application archive.
 
-Revision 2. The first repeat run grew from 418 to 868 bytes by nesting
-the previous TCZ. With 28450ab both producers generate the same bytes on
-every run. Z/logs/matrix-b and Z/logs/know record application coverage.
+### Original Plan versus Actual Outcome
+
+The independent review requested Maven attachment repair and coordinated
+versioning. Repeat tests also exposed nested TCZs, Gradle sibling build
+ordering, an Android process permission issue and unreadable error colors.
+
+### What Changed
+
+TotalCrossMojo and TCZUtils share the normalized library name. The Gradle
+package task preserves the library on repeat. JdkCatalogInstaller restores
+process launch permission. The error banner uses paired validation colors.
+The coordinated release value is in tooling-java/gradle.properties.
+
+### Decisions and Trade-offs
+
+Preserve catalog and editor process boundaries. Changing device dimensions
+restores the selected class in a new session and resets transient state.
+Keep registration and KnowCodeXML opt-in. The extension version is separate
+from the ten Maven coordinates. Java 17 is required to load the new plugin.
+
+### Unexpected Problems and Discoveries
+
+A second Maven package grew the sample from 418 to 868 bytes. Excluding
+the previous TCZ restored identical results. On macOS a non-executable
+jspawnhelper made an otherwise healthy protoc appear broken. An inherited
+JVM options message on stderr separately disrupted Android signing.
+
+### Validation and Measurable Results
+
+Both build tools preserved 1.14 and regenerated TCZ bytes in eight package
+locations each. A class-only control produced zero matches. All four generic
+producer and consumer combinations passed incremental removal. Median
+save-to-frame was 730.70 ms, including 712.43 ms to compilation output.
+The selected screen changed in 43.35 ms at median. Both ARM64 programs
+rendered the expected 512 by 384 frame in a headless Linux guest.
+
+### Useful Evidence and Examples
+
+Use Z/logs/before and Z/logs/after-final for the silent Maven regression,
+Z/contrast.json for four themes, Z/paired-review.json for response times,
+and Z/native-agent for guest traces. D means ../deliveries. Open the
+examples-8 projects there with repository-8 next to them.
+
+### Limitations, Remaining Work, and Open Questions
+
+Await personal review. Validate the real next KnowCodeXML version, the same
+binaries with SDK 7.3.1, desktop and device behavior, mobile installation,
+SSH launch and issuer disposition. Keep the fixed registration value out
+of all reports. No conclusion about its validity was drawn.
+
+### Possible Article Angles
+
+Use the Maven success false positive and a negative control to explain why
+archive-level tests matter for native libraries.
+
+### Suggested Narrative
+
+Follow one library from artifactId to the TCZ digest in the Android nested
+archive. Show how a second build catches defects invisible after clean.
+
+### Claims Requiring Human Review
+
+Responsiveness on a physical screen, assistive technology, actual XML use,
+mobile deployment, signing rights and public compatibility need direct checks.
+
+Revision 1. Record independent review and failing control on December 23.
+Revision 2. Add cross-build repeats and incremental dependency removal.
+Revision 3. Qualify the installed package and stop at the local approval gate.

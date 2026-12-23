@@ -11,10 +11,16 @@ size limit.
 
 ## Checkpoint
 
-2026-12-23. Phase C.2 is active in $HOME/repos/totalcross-recovery-ab/phase-c2
-on release/3.0.0-beta.1-phase-c2. Read [08X](../plans/unified-tooling-preview/08x-phase-c2.md).
-Use ../phase-c2-evidence for logs and the reviewed request. Preserve C.1 below.
-Manual validation moves to preview 8. No publication or Phase D.
+2026-12-23. Phase C.2 stopped for the maintainer's manual preview 8 review.
+Worktree $HOME/repos/totalcross-recovery-ab/phase-c2 on
+release/3.0.0-beta.1-phase-c2. Read [08X](../plans/unified-tooling-preview/08x-phase-c2.md)
+and [results](../evidence/unified-tooling-preview-08x.md). Java 2af2b93,
+extension fc5fb82, 08R cf36296. Use ../deliveries/totalcross-vscode-0.1.0-preview.8.md,
+../deliveries/examples-8 and ../deliveries/repository-8. Confirm VSIX SHA-256
+5fd1af311cd9f5025281142f3b61bdc303107320279dbcbfeb400c43b503ad13.
+Evidence is in ../phase-c2-evidence. The upcoming SDK and library require
+separate testing of the same binaries. No publication or Phase D.
+Preserve C.1 and all recovery environments.
 
 ## Phase C.1 checkpoint
 
