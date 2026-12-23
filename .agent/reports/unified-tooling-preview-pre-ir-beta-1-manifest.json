@@ -35,8 +35,9 @@
   },
   "commits": {
     "totalcross": null,
-    "totalcrossTooling": "2af2b938f25223d5f7c25d5e9e813d40afbf4597",
-    "baseTooling": "21e34201e09f3bfbe757a7f110e9dbaed025f6cf"
+    "totalcrossTooling": "fc5fb82234be9fc40748a908679f5e360f8f4cbd",
+    "baseTooling": "21e34201e09f3bfbe757a7f110e9dbaed025f6cf",
+    "javaArtifacts": "2af2b938f25223d5f7c25d5e9e813d40afbf4597"
   },
   "branches": {
     "totalcrossTooling": "release/3.0.0-beta.1-phase-c2"
@@ -94,7 +95,7 @@
     "com.totalcross:totalcross-sdk:7.3.0": "c742dfb2093c57a99ca3adc126077883d98b71809acdad4e7f920c2a0fa08bc6",
     "com.totalcross:totalcross-annotations:1.0.0": "86810c4e64e8ff677e2a2db7131528c85dabd59883cf459f226e551c9ee9ebe4",
     "vscode-totalcross/companion/totalcross-tooling.jar:3.0.0-beta.1": "07280791cbd62c649c3eb64ce30786a19b45d1f17845434bd1ba67d2ec00bb1c",
-    "vscode-totalcross/totalcross-vscode-0.1.0-preview.8.vsix:0.1.0": "354c90241cf186ffceb7442254456f1f5574243dad3d315d2c1bf87ab879af2b"
+    "vscode-totalcross/totalcross-vscode-0.1.0-preview.8.vsix:0.1.0": "5fd1af311cd9f5025281142f3b61bdc303107320279dbcbfeb400c43b503ad13"
   },
   "externalDependencies": {
     "com.totalcross:totalcross-annotations:1.0.0": {
