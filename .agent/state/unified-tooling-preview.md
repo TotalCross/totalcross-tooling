@@ -11,6 +11,13 @@ size limit.
 
 ## Checkpoint
 
+2026-12-23. Phase C.2 is active in $HOME/repos/totalcross-recovery-ab/phase-c2
+on release/3.0.0-beta.1-phase-c2. Read [08X](../plans/unified-tooling-preview/08x-phase-c2.md).
+Use ../phase-c2-evidence for logs and the reviewed request. Preserve C.1 below.
+Manual validation moves to preview 8. No publication or Phase D.
+
+## Phase C.1 checkpoint
+
 2026-12-16. Phase C.1 is at the approval gate. Read [08W](../plans/unified-tooling-preview/08w-phase-c1.md),
 [verification](../evidence/unified-tooling-preview-08w.md) and the
 [local manifest](../reports/unified-tooling-preview-pre-ir-beta-1-manifest.json).
