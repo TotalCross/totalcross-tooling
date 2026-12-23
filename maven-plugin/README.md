@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # TotalCross Maven Plugin
 
-Use Maven with JDK 17, plugin version `2.0.4-beta.1` and the published
+Use Maven with JDK 17, plugin version `3.0.0-beta.1` and the published
 `com.totalcross:totalcross-sdk:7.3.0` dependency. Once the plugin is
 configured, start the standalone preview with `mvn compile totalcross:preview`.
 It opens a separate window on a graphical desktop. On headless hosts the
@@ -35,3 +35,13 @@ catalog or an explicit `totalcross.jdkPath` override. SDK 7.3.0 uses JDK 17.
 | totalcross:retrolambda | Uses retrolambda to make project new byte code versions, i.e., 1.8 compatible with java 1.6. |
 | totalcross:package     | Executes the package process required to make totalcross applications.                       |
 |                        |                                                                                              |
+
+### Coordinated distribution
+
+The source of the coordinated version is `tooling-java/gradle.properties`.
+Run `python3 tools/tooling-version.py --write` from the repository root after
+changing it. CI checks the generated Maven revision and extension default.
+The Gradle implementation and markers share the same version. The Maven
+tooling dependencies follow revision. For a plugin-only patch pin the tested
+core separately, update the compatibility record and rerun both consumers.
+The extension has an independent Marketplace version.

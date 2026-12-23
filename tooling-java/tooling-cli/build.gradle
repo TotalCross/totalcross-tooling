@@ -22,7 +22,7 @@ application { mainClass = 'com.totalcross.tooling.cli.ToolingCli' }
 
 tasks.register('fatJar', Jar) {
     archiveClassifier = 'all'
-    manifest { attributes 'Main-Class': application.mainClass.get() }
+    manifest { attributes 'Main-Class': application.mainClass.get(), 'Implementation-Version': project.version }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from sourceSets.main.output
     dependsOn configurations.runtimeClasspath

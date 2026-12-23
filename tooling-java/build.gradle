@@ -3,7 +3,7 @@
 
 allprojects {
     group = 'com.totalcross.tooling'
-    version = providers.gradleProperty('toolingVersion').orElse('0.1.0-beta.1').get()
+    version = providers.gradleProperty('toolingVersion').get()
     repositories {
         mavenCentral()
     }

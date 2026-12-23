@@ -43,14 +43,14 @@ needed while developing the plugin. To also publish it locally, run:
 
     ./gradlew publishToMavenLocal
 
-This publishes `com.totalcross:totalcross-gradle-plugin:0.1.0-beta.1` and the
+This publishes `com.totalcross:totalcross-gradle-plugin:3.0.0-beta.1` and the
 markers for `com.totalcross.application` and `com.totalcross.library`.
 
 ## Applying the plugin
 
     plugins {
         id 'java'
-        id 'com.totalcross.application' version '0.1.0-beta.1'
+        id 'com.totalcross.application' version '3.0.0-beta.1'
     }
 
     repositories {

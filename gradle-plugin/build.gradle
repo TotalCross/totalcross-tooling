@@ -11,8 +11,10 @@ plugins {
 }
 
 group = 'com.totalcross'
-def pluginVersion = providers.gradleProperty('pluginVersion').orElse('0.1.0-beta.1')
-def toolingVersion = providers.gradleProperty('toolingVersion').orElse('0.1.0-beta.1')
+def shared = new Properties()
+file('../tooling-java/gradle.properties').withInputStream { shared.load(it) }
+def toolingVersion = providers.gradleProperty('toolingVersion').orElse(shared.getProperty('toolingVersion'))
+def pluginVersion = providers.gradleProperty('pluginVersion').orElse(toolingVersion)
 def releaseMode = providers.gradleProperty('releaseMode').map { it.toBoolean() }.orElse(false)
 def toolingRepository = providers.gradleProperty('toolingRepository')
 version = pluginVersion.get()
@@ -76,8 +78,7 @@ publishing {
             scm {
                 connection = 'scm:git:https://github.com/TotalCross/totalcross-tooling.git'
                 developerConnection = 'scm:git:ssh://git@github.com/TotalCross/totalcross-tooling.git'
-                url = 'https://github.com/TotalCross/totalcross-tooling/tree/release/0.1.0-beta.1'
-                tag = 'release/0.1.0-beta.1'
+                url = 'https://github.com/TotalCross/totalcross-tooling'
             }
         }
     }

@@ -16,7 +16,8 @@ export interface TotalCrossProjectOptions {
 }
 
 const SUPPORTED_PLATFORMS = ['android', 'ios', 'linux', 'linux_arm', 'win32', 'macos'];
-export const DEFAULT_GRADLE_PLUGIN_VERSION = '0.1.0-beta.1';
+export const DEFAULT_GRADLE_PLUGIN_VERSION: string = require('../package.json')
+    .contributes.configuration.properties['totalcross.gradlePluginVersion'].default;
 const PLACEHOLDER = /\$\{'(groupid|artifactid|version|platforms|activation_key|gradle_plugin_version|java_release)'\}/g;
 const UNREPLACED_PLACEHOLDER = /\$\{'(groupid|artifactid|version|platforms|activation_key|gradle_plugin_version|java_release)'\}/;
 

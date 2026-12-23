@@ -37,13 +37,12 @@
     <scm>
         <connection>scm:git:https://github.com/TotalCross/totalcross-tooling.git</connection>
         <developerConnection>scm:git:ssh://git@github.com/TotalCross/totalcross-tooling.git</developerConnection>
-        <url>https://github.com/TotalCross/totalcross-tooling/tree/release/0.1.0-beta.1</url>
-        <tag>release/0.1.0-beta.1</tag>
+        <url>https://github.com/TotalCross/totalcross-tooling</url>
     </scm>
 
     <properties>
-		<revision>2.0.4-beta.1</revision>
-		<tooling.version>0.1.0-beta.1</tooling.version>
+		<revision>3.0.0-beta.1</revision>
+		<tooling.version>${revision}</tooling.version>
 		<tooling.repository></tooling.repository>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<maven.compiler.source>17</maven.compiler.source>
@@ -122,7 +121,14 @@
                             <postBuildHookScript>verify.groovy</postBuildHookScript>
                             <failIfNoProjects>true</failIfNoProjects>
                             <streamLogsOnFailures>true</streamLogsOnFailures>
+                            <goals>
+                                <goal>clean</goal>
+                                <goal>compile</goal>
+                                <goal>com.totalcross:totalcross-maven-plugin:${project.version}:preview</goal>
+                            </goals>
                             <properties>
+                                <totalcross-preview.noLaunch>true</totalcross-preview.noLaunch>
+                                <totalcross.mainClass>demo.App</totalcross.mainClass>
                                 <releaseMode>true</releaseMode>
                                 <tooling.repository>${tooling.repository}</tooling.repository>
                             </properties>

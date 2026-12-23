@@ -134,7 +134,7 @@ after packaging.
 ## Gradle plugin version
 
 New projects contain no default registration key. The default plugin version
-is `0.1.0-beta.1`. Until it is published, use the local packaging examples.
+is `3.0.0-beta.1`. Until it is published, use the local packaging examples.
 To use another available version, set
 `totalcross.gradlePluginVersion` to that published version before creating or
 converting the project. Generated projects never add Maven Local implicitly.

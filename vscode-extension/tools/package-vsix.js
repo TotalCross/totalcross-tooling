@@ -50,12 +50,17 @@ async function copyRuntimePackage(name, sourceRoot, extensionRoot, copied) {
 }
 
 async function buildCompanion(extensionRoot) {
+    const version = require('../package.json').contributes.configuration.properties['totalcross.gradlePluginVersion'].default;
     let source = process.env.TOTALCROSS_COMPANION_JAR;
     if (!source) {
         const wrapper = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
-        execFileSync(wrapper, ['--max-workers=2', '-PtoolingVersion=0.1.0-beta.1', ':tooling-cli:fatJar'], {cwd: TOOLING_ROOT, stdio: 'inherit'});
+        execFileSync(wrapper, ['--max-workers=2', ':tooling-cli:fatJar'], {cwd: TOOLING_ROOT, stdio: 'inherit'});
         const libraries = path.join(TOOLING_ROOT, 'tooling-cli', 'build', 'libs');
-        source = path.join(libraries, 'tooling-cli-0.1.0-beta.1-all.jar');
+        source = path.join(libraries, `tooling-cli-${version}-all.jar`);
+    }
+    const metadata = execFileSync('unzip', ['-p', source, 'META-INF/MANIFEST.MF'], {encoding: 'utf8'});
+    if (!metadata.split(/\r?\n/).includes(`Implementation-Version: ${version}`)) {
+        throw new Error(`Expected TotalCross companion version ${version}`);
     }
     const target = path.join(extensionRoot, 'companion', 'totalcross-tooling.jar');
     await copy(source, target);

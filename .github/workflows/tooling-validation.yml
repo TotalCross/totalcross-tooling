@@ -18,6 +18,7 @@ jobs:
       tooling: ${{ steps.filter.outputs.tooling }}
     steps:
       - uses: actions/checkout@v4
+      - run: python3 tools/tooling-version.py
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -35,7 +36,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon --max-workers=2 -PtoolingVersion=0.1.0-beta.1 -PstagingRepo=file://${{ github.workspace }}/tooling-java/build/staging-repository publishAllPublicationsToStagingRepository
+      - run: ./gradlew --no-daemon --max-workers=2 -PstagingRepo=file://${{ github.workspace }}/tooling-java/build/staging-repository publishAllPublicationsToStagingRepository
         working-directory: tooling-java
       - run: mvn --batch-mode --no-transfer-progress -DreleaseMode=true -Dtooling.repository=file://${{ github.workspace }}/tooling-java/build/staging-repository -Dmaven.repo.local="$RUNNER_TEMP/maven-it" -Pinvoker-it verify
         working-directory: maven-plugin
@@ -50,12 +51,8 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon --max-workers=2 -PtoolingVersion=0.1.0-beta.1 :tooling-cli:fatJar
-        working-directory: tooling-java
       - run: npm ci && npm run audit && npm run compile && npm run verify:vsix
         working-directory: vscode-extension
-        env:
-          TOTALCROSS_COMPANION_JAR: ${{ github.workspace }}/tooling-java/tooling-cli/build/libs/tooling-cli-0.1.0-beta.1-all.jar
       - run: xvfb-run --auto-servernum npm test
         working-directory: vscode-extension
         if: runner.os == 'Linux'
@@ -71,7 +68,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: zulu, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon --max-workers=2 -PtoolingVersion=0.1.0-beta.1 -PstagingRepo=file://${{ github.workspace }}/tooling-java/build/staging-repository publishAllPublicationsToStagingRepository
+      - run: ./gradlew --no-daemon --max-workers=2 -PstagingRepo=file://${{ github.workspace }}/tooling-java/build/staging-repository publishAllPublicationsToStagingRepository
         working-directory: tooling-java
       - run: ./gradlew clean test validatePlugins validatePluginPortalMetadata -PreleaseMode=true -PtoolingRepository=file://${{ github.workspace }}/tooling-java/build/staging-repository --no-daemon --max-workers=2 --console=plain
         working-directory: gradle-plugin
