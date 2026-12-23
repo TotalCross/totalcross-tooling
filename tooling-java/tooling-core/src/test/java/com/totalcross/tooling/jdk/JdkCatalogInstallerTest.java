@@ -25,6 +25,7 @@ class JdkCatalogInstallerTest {
     Path archive = root.resolve("jdk.zip");
     zip(archive, "fake-jdk/bin/java", "#!/bin/sh\nexit 0\n");
     append(archive, "fake-jdk/bin/javac", "#!/bin/sh\nexit 0\n");
+    append(archive, "fake-jdk/lib/jspawnhelper", "fixture");
     String digest = ChecksumVerifier.sha256(archive);
     HostPlatform host = HostPlatform.detect();
     JdkCatalogEntry entry = entry(host, digest);
@@ -40,9 +41,18 @@ class JdkCatalogInstallerTest {
     assertTrue(Files.isRegularFile(installed.home().resolve("bin/java")));
     assertEquals(1, downloads.get());
     assertTrue(Files.readString(installed.home().getParent().resolve("jdk-catalog.properties")).contains("entryId=test-jdk"));
+    Path helper = installed.home().resolve("lib/jspawnhelper");
+    boolean posix = Files.getFileStore(helper).supportsFileAttributeView("posix");
+    if (posix) {
+      assertTrue(Files.isExecutable(helper));
+      // Simulate an existing catalog cache created before helper permissions were restored.
+      assertTrue(helper.toFile().setExecutable(false, false));
+      assertFalse(Files.isExecutable(helper));
+    }
     JdkInstallation reused = new JdkCatalogInstaller(layout, request -> fail("offline reuse must not download"),
         new JdkCapabilityProbe(host), true).install(entry, null);
     assertEquals(installed.home(), reused.home());
+    if (posix) assertTrue(Files.isExecutable(helper));
   }
 
   @Test

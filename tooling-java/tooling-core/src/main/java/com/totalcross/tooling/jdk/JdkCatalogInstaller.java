@@ -40,6 +40,8 @@ public final class JdkCatalogInstaller {
     Path target = layout.installationRoot(coordinate.kind(), coordinate.id());
     if (!Files.isRegularFile(target.resolve(".totalcross-install-complete"))) installArchive(entry, coordinate, protoc);
     JdkInstallation installation = installation(entry, target);
+    // Repair installations cached by earlier releases as well as new archives.
+    makeExecutable(installation.home());
     JdkCapabilityReport result = probe.probe(installation, protoc);
     if (!result.accepted()) throw new JdkSelectionException(result.failures());
     return installation;
@@ -82,10 +84,14 @@ public final class JdkCatalogInstaller {
 
   private static void makeExecutable(Path home) throws IOException {
     if (Files.getFileAttributeView(home, java.nio.file.attribute.PosixFileAttributeView.class) == null) return;
-    for (String executable : java.util.List.of("java", "javac")) {
-      Path path = home.resolve("bin").resolve(executable);
-      if (Files.isRegularFile(path)) {
-        Files.setPosixFilePermissions(path, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+    // ProcessBuilder in the deployer JVM uses jspawnhelper for tools such as protoc.
+    for (String executable : java.util.List.of("bin/java", "bin/javac", "lib/jspawnhelper")) {
+      Path path = home.resolve(executable);
+      if (!Files.isSymbolicLink(path.getParent()) && Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+          && !Files.isExecutable(path)) {
+        var permissions = Files.getPosixFilePermissions(path);
+        permissions.add(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE);
+        Files.setPosixFilePermissions(path, permissions);
       }
     }
   }
