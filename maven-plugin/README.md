@@ -29,14 +29,45 @@ The versioned project model and frame protocol isolate SDK implementation
 details. Deployment uses a separate JVM. The packaging JDK comes from the
 catalog or an explicit `totalcross.jdkPath` override. SDK 7.3.0 uses JDK 17.
 
-## Tasks
-| Task                   | Description                                                                                  |
-|------------------------|----------------------------------------------------------------------------------------------|
-| totalcross:retrolambda | Uses retrolambda to make project new byte code versions, i.e., 1.8 compatible with java 1.6. |
-| totalcross:package     | Executes the package process required to make totalcross applications.                       |
-|                        |                                                                                              |
+## Migrating from 2.0.4
 
-### Coordinated distribution
+Pin `com.totalcross:totalcross-maven-plugin:3.0.0-beta.1`. The older local
+2.0.4-beta.1 sorts below the published 2.0.4. Check `mvn -v` first. The
+plugin now loads Java 17 classes (major 61, previously 52). A Maven JVM
+on Java 11 fails before the plugin can select a deployer. Changing
+`jdkPath` cannot fix that. Select JDK 17 for Maven and use the separate
+catalog JDK 17 or a compatible override for SDK 7.3.0. The application's
+compiler release remains independent. Both release 8 and 17 were tested.
+
+Keep the package binding and existing editable parameters. Use platform
+names such as linux, linux-arm, macos, win32, ios and android. Unsupported
+names fail the build. Specify name for an application output override.
+For a library, configure `<totalcrossLib>true</totalcrossLib>`, use the
+SDK with provided scope and omit name. The artifactId determines the
+root entry (for example KnowCodeXMLLib.tcz). A trailing Lib is preserved.
+finalName controls the Java archive. A missing TCZ or failed insertion
+fails the goal. The consumer declares the SDK directly and resolves the
+library normally. Do not copy TCZ files into source resources.
+
+The retrolambda goal remains available. With the published SDK 7.3.0 the
+new goal skips conversion. A release 8 lambda fixture stayed at major 52,
+where 2.0.4 produced major 51. Check any downstream Java 7 assumptions.
+The run, preview and preview-stop goals are additional entry points.
+
+## Cross-build library check
+
+Use a fresh work directory, isolated GRADLE_USER_HOME and Maven cache,
+Maven 3.9.9 on PATH, JDK 17, a local staging repository with both plugins,
+and a full 7.3.0 installation matching the published SDK. From the root run
+
+    python3 tools/test-tcz-libraries.py --stage /absolute/repository-8 \
+        --sdk /absolute/TotalCross --work /absolute/new-run --m2 /absolute/cache
+
+Both producers package twice. Their Maven and Gradle consumers check
+the all.pkg entry and both Linux ARM payloads, then drop the dependency
+and rebuild without cleaning. Inspect the per-build logs in the work tree.
+
+## Coordinated distribution
 
 The source of the coordinated version is `tooling-java/gradle.properties`.
 Run `python3 tools/tooling-version.py --write` from the repository root after

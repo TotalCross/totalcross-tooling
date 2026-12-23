@@ -5,6 +5,13 @@
 
 pluginManagement {
     includeBuild('../..')
+    repositories {
+        def toolingRepository = providers.gradleProperty('toolingRepository')
+        if (toolingRepository.isPresent()) {
+            maven { url = uri(toolingRepository.get()) }
+        }
+        mavenCentral()
+    }
 }
 
 rootProject.name = 'basic-totalcross-app'

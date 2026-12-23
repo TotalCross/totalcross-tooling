@@ -18,7 +18,7 @@ It finds the `totalcross-sdk` runtime dependency, first looks for the matching S
 archive in the `TotalCross/totalcross` GitHub release, and falls back to the historic
 S3 release URL when GitHub does not have it or is unavailable. It resolves the
 required tooling JDK from the reviewed immutable catalog, respecting an explicit
-`jdkPath`. SDK 7.3.0 and newer use JDK 17; earlier SDKs use JDK 11, matching the
+`jdkPath`. SDK 7.3.0 and newer use JDK 17. Earlier SDKs use JDK 11, matching the
 historic Maven-plugin behavior.
 Retrolambda 2.5.7 is used only for an earlier SDK with Java 8 bytecode, where it
 converts the application to Java 7 before deployment.
@@ -27,11 +27,18 @@ converts the application to Java 7 before deployment.
 
 Gradle must run on Java 17 or newer to load either TotalCross plugin. This is
 separate from the application's bytecode target and from the catalog-selected
-JDK used by `tc.Deploy`; legacy SDK packaging can still select JDK 11.
+JDK used by `tc.Deploy`. Legacy SDK packaging can still select JDK 11.
 
 ## Local development and the example
 
-Run the bundled example from the repository root:
+Run the bundled example from the gradle-plugin directory. Use the same
+file repository as the plugin build when testing unpublished tooling.
+
+    ./gradlew -p examples/basic-app totalcrossPackage -PreleaseMode=true \
+        -PtoolingRepository=file:///absolute/path/to/repository-8 \
+        -PtestTotalcrossHome=/absolute/path/to/TotalCross
+
+For published dependencies and automatic SDK selection use
 
     ./gradlew -p examples/basic-app clean totalcrossPackage --info
 
@@ -39,7 +46,7 @@ The first run downloads the SDK and JDK into Gradle's user home. It produces
 `examples/basic-app/build/totalcross/MainWindow.tcz`.
 
 The example uses a composite build (`includeBuild('../..')`) so no publication is
-needed while developing the plugin. To also publish it locally, run:
+needed for the plugin itself. Its shared modules must be resolvable. To also publish it locally, run:
 
     ./gradlew publishToMavenLocal
 
@@ -71,7 +78,7 @@ markers for `com.totalcross.application` and `com.totalcross.library`.
         applicationName = 'MainWindow'
         platforms = ['linux']
         activationKey = providers.gradleProperty('totalcrossActivationKey').orNull
-        // totalcrossHome = file('/path/to/TotalCross-7.2.2')
+        // totalcrossHome = file('/path/to/TotalCross-7.3.0')
         // deploySdkJar = file('/path/to/totalcross-sdk.jar')
         // jdkPath = file('/path/to/jdk-17')
         // certificates = file('/path/to/certificates')
@@ -88,6 +95,13 @@ Both plugins accept the same core packaging concepts as the Maven plugin:
 application name, platforms, activation key, certificates, a supplied SDK/JDK,
 external resources, and TotalCross libraries. External resources and `*Lib.tcz`
 libraries are added to the generated `all.pkg` file.
+
+Use the same version for the library marker and implementation. Set a
+stable applicationName when producing a library. Inspect the JAR after
+totalcrossPackage, then check the extracted library and its installed
+copy after building the consumer. A repeated package must keep one root
+library entry. An Android APK contains it under assets/tcfiles.zip.
+Run the cross-build check documented in the Maven plugin README.
 
 Run `./gradlew totalcrossPreview` to build the initial classes and runtime
 dependencies and open a separate window on a graphical desktop. On headless
@@ -118,21 +132,20 @@ new SDK distribution; `totalcrossHome` still supplies the SDK files such as
 `etc` (including `etc/security` for Android) needed by the deployer.
 
     totalcross {
-        deploySdkJar = file('/path/to/totalcross-sdk-7.2.2.jar')
+        deploySdkJar = file('/path/to/totalcross-sdk-7.3.0.jar')
     }
 
 The bundled example accepts the same setting through a Gradle property:
 
     ./gradlew -p examples/basic-app clean totalcrossPackage \
-        -PtestDeploySdkJar=/path/to/totalcross-sdk-7.2.2.jar
+        -PtestDeploySdkJar=/path/to/totalcross-sdk-7.3.0.jar
 
-When the rebuilt JAR requires Java 17 but its SDK version would normally select
-JDK 11, also provide the existing Java-17 SDK test home; the example then sets
-`sdkVersion = '7.3.0'` and uses JDK 17:
+The sample targets Java 17. To supply a full distribution and select a
+specific deployer JDK, pass both test paths.
 
     ./gradlew -p examples/basic-app clean totalcrossPackage \
         -PtestTotalcrossHome=/path/to/TotalCross \
-        -PtestDeploySdkJar=/path/to/totalcross-sdk-7.2.2.jar \
+        -PtestDeploySdkJar=/path/to/totalcross-sdk-7.3.0.jar \
         -PtestJdkPath=/path/to/a/working-jdk-17
 
 ## SDK and Java-target compatibility
