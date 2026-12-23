@@ -171,3 +171,13 @@ otherwise.
 
 Historical TotalCross source files retain their MIT notices and licensing.
 See [NOTICE](NOTICE) for attribution and provenance details.
+
+## Preview 8 compatibility
+
+This 0.1.0 prerelease ships tooling-cli 3.0.0-beta.1. Its generated Gradle
+projects use the coordinated 3.0.0-beta.1 plugin. SDK 7.3.0 is the tested
+baseline. Install Red Hat Java in Standard mode for integrated preview.
+Changing the preview device profile starts a fresh worker and restores
+the selected component. Transient application state resets. Narrowing
+the editor panel scales the canvas and maps clicks to the original device.
+This avoids resizing a live SDK 7.3.0 component in place (SDK issue 607).
