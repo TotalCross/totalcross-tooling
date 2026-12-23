@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -174,7 +175,7 @@ public abstract class TotalCrossPackageTask extends org.gradle.api.DefaultTask {
         if (!result.succeeded()) throw new GradleException("Shared TotalCross deploy failed with exit " + result.exitCode());
 
         if (library) {
-            Path tcz = findGeneratedTcz(output, deployName);
+            Path tcz = output.resolve(deployName + ".tcz");
             addToJar(tcz, getApplicationJar().get().getAsFile().toPath());
         }
     }
@@ -201,6 +202,7 @@ public abstract class TotalCrossPackageTask extends org.gradle.api.DefaultTask {
     private List<Path> collectPackageEntries(Path output) throws IOException {
         List<Path> entries = new ArrayList<>();
         Path libraries = output.resolve("totalcross-libs");
+        if (Files.isSymbolicLink(libraries)) throw new IOException("Unexpected library symlink: " + libraries);
         for (File dependency : getRuntimeClasspath().getFiles()) {
             if (!dependency.isFile()) continue;
             try (ZipFile zip = new ZipFile(dependency)) {
@@ -208,7 +210,13 @@ public abstract class TotalCrossPackageTask extends org.gradle.api.DefaultTask {
                 while (zipEntries.hasMoreElements()) {
                     ZipEntry entry = zipEntries.nextElement();
                     if (!entry.isDirectory() && entry.getName().endsWith("Lib.tcz")) {
-                        Path destination = libraries.resolve(Path.of(entry.getName()).getFileName().toString());
+                        String name = entry.getName();
+                        if (name.contains("/")) continue;
+                        Path destination = libraries.resolve(name).toAbsolutePath();
+                        if (name.contains("\\") || name.contains(":") || name.contains("\n") || name.contains("\r")
+                                || entry.getSize() == 0 || entries.contains(destination)) {
+                            throw new IOException("Invalid or duplicate TotalCross library in " + dependency);
+                        }
                         Files.createDirectories(destination.getParent());
                         try (var input = zip.getInputStream(entry)) {
                             Files.copy(input, destination, StandardCopyOption.REPLACE_EXISTING);
@@ -217,13 +225,40 @@ public abstract class TotalCrossPackageTask extends org.gradle.api.DefaultTask {
                     }
                 }
             } catch (java.util.zip.ZipException ignored) {
-                // Gradle classpaths may contain non-JAR entries; they cannot contain a TCZ library.
+                if (dependency.getName().endsWith(".jar")) throw ignored;
+                // Gradle classpaths may also contain plain resources.
             }
         }
+        removeUnusedLibraries(libraries, output.resolve("install"), entries);
         for (File resource : getExternalResources().getFiles()) {
             entries.add(resource.toPath().toAbsolutePath());
         }
         return entries;
+    }
+
+    // tc.Deploy updates the installation in place. Drop only copies of managed
+    // libraries, preserving unrelated TCZ files and any edited installation.
+    private static void removeUnusedLibraries(Path libraries, Path install, List<Path> active) throws IOException {
+        if (!Files.isDirectory(libraries)) return;
+        Path manifest = libraries.resolveSibling("all.pkg");
+        if (!Files.isRegularFile(manifest, LinkOption.NOFOLLOW_LINKS)) return;
+        List<String> previous = Files.readAllLines(manifest);
+        try (var paths = Files.newDirectoryStream(libraries, "*Lib.tcz")) {
+            for (Path library : paths) {
+                if (!previous.contains("[L]" + library.toAbsolutePath())) continue;
+                if (active.contains(library.toAbsolutePath()) || !Files.isRegularFile(library, LinkOption.NOFOLLOW_LINKS)) continue;
+                for (String platform : List.of("linux", "linux_arm", "linux_arm64", "macos", "win32")) {
+                    Path directory = install.resolve(platform);
+                    Path packaged = directory.resolve(library.getFileName());
+                    if (!Files.isSymbolicLink(install) && !Files.isSymbolicLink(directory)
+                            && Files.isRegularFile(packaged, LinkOption.NOFOLLOW_LINKS)
+                            && Files.mismatch(library, packaged) == -1) {
+                        Files.delete(packaged);
+                    }
+                }
+                Files.delete(library);
+            }
+        }
     }
 
     private static void writePackageFile(Path output, List<Path> entries) throws IOException {
@@ -364,13 +399,6 @@ public abstract class TotalCrossPackageTask extends org.gradle.api.DefaultTask {
         }
     }
 
-
-    private static Path findGeneratedTcz(Path output, String name) throws IOException {
-        try (var paths = Files.walk(output)) {
-            return paths.filter(path -> path.getFileName().toString().equals(name + ".tcz")).findFirst()
-                    .orElseThrow(() -> new IOException("tc.Deploy did not generate " + name + ".tcz"));
-        }
-    }
 
     private static void addToJar(Path tcz, Path jar) throws IOException {
         URI jarUri = URI.create("jar:" + jar.toUri());

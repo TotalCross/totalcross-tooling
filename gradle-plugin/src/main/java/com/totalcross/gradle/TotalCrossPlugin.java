@@ -10,6 +10,7 @@ import org.gradle.api.Project;
 import org.gradle.api.GradleException;
 import org.gradle.api.JavaVersion;
 import org.gradle.api.artifacts.Configuration;
+import org.gradle.api.artifacts.ProjectDependency;
 import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.attributes.java.TargetJvmVersion;
 import org.gradle.api.tasks.bundling.Jar;
@@ -44,6 +45,16 @@ public class TotalCrossPlugin implements Plugin<Project> {
             task.setGroup("build");
             task.setDescription(library ? "Packages the library with tc.Deploy." : "Packages the application with tc.Deploy.");
             task.dependsOn(jar);
+            // Java's jar task can restore a plain archive on the next build.
+            // Only packaging needs the enriched JAR from sibling libraries.
+            task.getOutputs().upToDateWhen(ignored -> !task.getTotalcrossLib().get());
+            task.dependsOn(project.provider(() -> runtimeClasspath.getAllDependencies()
+                    .withType(ProjectDependency.class).stream()
+                    .map(dependency -> project.project(dependency.getPath()))
+                    .filter(dependency -> dependency != project)
+                    .flatMap(dependency -> dependency.getTasks().withType(TotalCrossPackageTask.class).stream())
+                    .filter(packaging -> packaging.getTotalcrossLib().get())
+                    .toList()));
             task.getApplicationJar().set(jar.flatMap(Jar::getArchiveFile));
             task.getRuntimeClasspath().from(runtimeClasspath);
             task.getRetrolambdaClasspath().from(retrolambda);

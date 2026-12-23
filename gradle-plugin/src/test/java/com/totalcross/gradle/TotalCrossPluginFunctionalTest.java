@@ -5,6 +5,7 @@
 
 package com.totalcross.gradle;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -68,7 +69,8 @@ class TotalCrossPluginFunctionalTest {
         Files.createDirectories(projectDirectory.resolve("src/main/java/example"));
         Files.writeString(projectDirectory.resolve("src/main/java/example/Library.java"), "package example; public class Library { }");
         Files.writeString(projectDirectory.resolve("settings.gradle"), "rootProject.name = 'functional-library'\n");
-        Files.writeString(projectDirectory.resolve("build.gradle"), buildScript(repository, sdkHome, "com.totalcross.library"));
+        Files.writeString(projectDirectory.resolve("build.gradle"), buildScript(repository, sdkHome, "com.totalcross.library")
+                .replace("externalResources.from('asset.txt')", ""));
 
         var result = GradleRunner.create()
                 .withProjectDir(projectDirectory.toFile())
@@ -81,8 +83,66 @@ class TotalCrossPluginFunctionalTest {
         assertTrue(result.getOutput().contains("Deploying TotalCross application DemoLib"));
         assertTrue(Files.isRegularFile(output.resolve("DemoLib.tcz")));
         assertFalse(Files.readString(output.resolve("deploy.args")).contains("linux"));
+        assertLibrary(applicationJar, output.resolve("DemoLib.tcz"));
+        runPackage();
+        assertLibrary(applicationJar, output.resolve("DemoLib.tcz"));
+    }
+
+    @Test
+    void consumesLibraryAndDropsRemovedTczOnIncrementalPackage() throws Exception {
+        Path repository = projectDirectory.resolve("repository");
+        createFakeSdk(repository);
+        Path sdkHome = projectDirectory.resolve("sdk-home");
+        Files.createDirectories(sdkHome.resolve("etc"));
+        Path library = projectDirectory.resolve("SampleLib");
+        Files.createDirectories(library.resolve("src/main/java/example"));
+        Files.writeString(library.resolve("src/main/java/example/Library.java"),
+                "package example; public class Library { }");
+        Files.writeString(projectDirectory.resolve("settings.gradle"), "rootProject.name = 'consumer'\ninclude 'SampleLib'\n");
+        Files.writeString(library.resolve("build.gradle"), buildScript(repository, sdkHome, "com.totalcross.library")
+                .replace("applicationName = 'Demo'", ""));
+
+        Path build = projectDirectory.resolve("build.gradle");
+        Files.createDirectories(projectDirectory.resolve("src/main/java/example"));
+        Files.writeString(projectDirectory.resolve("src/main/java/example/App.java"),
+                "package example; public class App { }");
+        String application = buildScript(repository, sdkHome, "com.totalcross.application")
+                .replace("externalResources.from('asset.txt')", "");
+        Files.writeString(build, application + "dependencies { implementation project(':SampleLib') }\n");
+        runPackage();
+        Path tcz = library.resolve("build/totalcross/SampleLib.tcz");
+        assertLibrary(library.resolve("build/libs/SampleLib.jar"), tcz);
+        Path output = projectDirectory.resolve("build/totalcross");
+        Path extracted = output.resolve("totalcross-libs/SampleLib.tcz");
+        Path installed = output.resolve("install/linux/SampleLib.tcz");
+        List<String> entries = Files.readAllLines(output.resolve("all.pkg"));
+        assertEquals(1, entries.size());
+        assertTrue(entries.get(0).startsWith("[L]"));
+        assertTrue(Files.isSameFile(extracted, Path.of(entries.get(0).substring(3))));
+        assertEquals(-1L, Files.mismatch(tcz, extracted));
+        assertEquals(-1L, Files.mismatch(extracted, installed));
+
+        Path local = Files.createDirectories(output.resolve("install/win32")).resolve("SampleLib.tcz");
+        Files.writeString(local, "edited");
+        Files.writeString(build, application);
+        runPackage();
+        assertEquals("edited", Files.readString(local));
+        assertFalse(Files.exists(output.resolve("all.pkg")));
+        assertFalse(Files.exists(extracted));
+        assertFalse(Files.exists(installed));
+    }
+
+    private void runPackage() {
+        GradleRunner.create().withProjectDir(projectDirectory.toFile()).withPluginClasspath()
+                .withArguments(":totalcrossPackage", "--stacktrace").build();
+    }
+
+    private static void assertLibrary(Path applicationJar, Path tcz) throws IOException {
         try (ZipFile jar = new ZipFile(applicationJar.toFile())) {
-            assertTrue(jar.getEntry("DemoLib.tcz") != null);
+            assertEquals(1, jar.stream().filter(entry -> entry.getName().endsWith("Lib.tcz")).count());
+            try (var input = jar.getInputStream(jar.getEntry(tcz.getFileName().toString()))) {
+                assertArrayEquals(Files.readAllBytes(tcz), input.readAllBytes());
+            }
         }
     }
 
@@ -305,6 +365,13 @@ class TotalCrossPluginFunctionalTest {
                             Files.writeString(dir.resolve(name), "launcher");
                             Files.writeString(dir.resolve(name + ".tcz"), "application");
                             Files.writeString(dir.resolve("libtcvm.so"), "runtime");
+                            if (Files.exists(output.resolve("all.pkg"))) {
+                                for (String line : Files.readAllLines(output.resolve("all.pkg"))) {
+                                    if (!line.endsWith("Lib.tcz")) continue;
+                                    Path lib = Path.of(line.substring(3));
+                                    Files.copy(lib, dir.resolve(lib.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+                                }
+                            }
                         }
                         Files.writeString(output.resolve("deploy.source"), "%s");
                         Files.writeString(output.resolve("deploy.args"), String.join("|", args));
