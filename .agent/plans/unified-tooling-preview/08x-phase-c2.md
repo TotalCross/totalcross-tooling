@@ -14,8 +14,10 @@ Follow .agent/PLANS.md. Maintain this plan and review each local commit.
 ## Progress
 
 - [x] 2026-12-23 15:34 BRT. Preserve the approved C.1 review and reproduce the missing TCZ.
-- [ ] Align six Java modules, Maven, Gradle and its two markers at 3.0.0-beta.1.
-- [ ] Validate real producers, consumers, incremental removal and migration.
+- [x] Align six Java modules, Maven, Gradle and its two markers at 3.0.0-beta.1.
+- [x] Validate both producers, four consumer pairs and incremental removal.
+- [x] Check installed resize across all three screen types and Linux ARM64 headless execution.
+- [ ] Verify migration and task routing.
 - [ ] Check SDK issue 607, the installed extension, delivery hashes and report.
 
 ## Context and Orientation
@@ -92,3 +94,7 @@ Baseline reproduced. Review candidate hashes and result boundaries before closin
 Record the gap between a successful build and a consumable library.
 
 Revision 1. Open C.2 after the independent review and record the failing control.
+
+Revision 2. The first repeat run grew from 418 to 868 bytes by nesting
+the previous TCZ. With 28450ab both producers generate the same bytes on
+every run. Z/logs/matrix-b and Z/logs/know record application coverage.
