@@ -6,158 +6,143 @@
 
 package com.totalcross;
 
-import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
-import java.nio.file.Paths;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.logging.Logger;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.zip.ZipFile;
 
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.project.MavenProject;
 
-import net.lingala.zip4j.ZipFile;
-import net.lingala.zip4j.model.FileHeader;
-import net.lingala.zip4j.model.ZipParameters;
-import net.lingala.zip4j.model.enums.CompressionLevel;
-import net.lingala.zip4j.model.enums.CompressionMethod;
-
 public class TCZUtils {
-
-    MavenProject mavenProject;
-    private String outputDirectory;
-    ArrayList<String> totalcrossLibs;
-    Logger logger;
-    private String pathToFinalJar;
-    /**
-     * additional files to be added to the new all.pkg created at the target folder
-     */
+    private final Path output;
+    private final Path libraries;
+    private final Path jar;
+    private final Set<Path> totalcrossLibs = new LinkedHashSet<>();
     private String[] additionalFilePaths;
 
-    TCZUtils(MavenProject mavenProject) {
-        this.mavenProject = mavenProject;
-        this.outputDirectory = mavenProject.getBuild().getDirectory();
-        this.totalcrossLibs = new ArrayList<String>();
-        this.pathToFinalJar = Paths.get(outputDirectory, mavenProject.getBuild().getFinalName() + ".jar")
-                .toAbsolutePath().toString();
+    TCZUtils(MavenProject project) {
+        this(Path.of(project.getBuild().getDirectory()), project.getBuild().getFinalName() + ".jar");
     }
 
-    /**
-     * If the artifact is a totalcross library, it will extract the library tcz with
-     * name 'artifactId'Lib.tcz to output directory inside totalcross-lib folder.
-     * 
-     * @param artifact
-     * @return It returns true, if this library is a totalcross library, otherwise
-     *         returns false.
-     */
-    public boolean extractTCZsFromArtifactDependency(Artifact artifact) {
-        String path = artifact.getFile().getAbsolutePath();
+    TCZUtils(Path output, String jarName) {
+        this.output = output.toAbsolutePath();
+        this.libraries = this.output.resolve("totalcross-libs");
+        this.jar = this.output.resolve(jarName);
+    }
 
-        ZipFile zipFile = new ZipFile(path);
-        String libName = artifact.getArtifactId();
-
-        try {
-            String tczFileName = verifyAndFixLibName(libName) + ".tcz";
-            FileHeader fileHeader = zipFile.getFileHeader(tczFileName);
-            String libDir = Paths.get(outputDirectory, "totalcross-libs").toAbsolutePath().toString();
-            File libDirFile = new File(libDir);
-            libDirFile.mkdirs();
-
-            if (fileHeader != null) {
-                zipFile.extractFile(tczFileName, libDir);
-                String tczPath = Paths.get(libDir, tczFileName).toAbsolutePath().toString();
-                totalcrossLibs.add(tczPath);
-                return true;
+    /** Other producers may choose a library name different from their Maven artifact ID. */
+    public boolean extractTCZsFromArtifactDependency(Artifact artifact) throws IOException {
+        File file = artifact.getFile();
+        if (file == null || !file.isFile() || !file.getName().endsWith(".jar")) return false;
+        boolean found = false;
+        try (ZipFile archive = new ZipFile(file)) {
+            var entries = archive.entries();
+            while (entries.hasMoreElements()) {
+                var entry = entries.nextElement();
+                String name = entry.getName();
+                if (entry.isDirectory() || !name.endsWith("Lib.tcz") || name.contains("/")) continue;
+                if (name.contains("\\") || name.contains(":") || name.contains("\n") || name.contains("\r")
+                        || entry.getSize() == 0) {
+                    throw new IOException("Invalid TotalCross library in " + file);
+                }
+                Files.createDirectories(libraries);
+                if (Files.isSymbolicLink(libraries)) throw new IOException("Unsafe library directory " + libraries);
+                Path destination = libraries.resolve(name);
+                if (!totalcrossLibs.add(destination)) throw new IOException("Duplicate TotalCross library " + name);
+                try (var input = archive.getInputStream(entry)) {
+                    Files.copy(input, destination, StandardCopyOption.REPLACE_EXISTING);
+                }
+                found = true;
             }
-        } catch (IOException e) {
-            e.printStackTrace();
         }
-        return false;
+        return found;
     }
 
-    /**
-     * Create a all.pkg inside outputdirectory with the paths to all files inside
-     * totalcross-libs at build directory.
-     * 
-     * @return true if it included at least one library.
-     */
-    public boolean includeTCZLibsOnAllPKG() {
-        if (totalcrossLibs.size() < 1)
-            return false;
-        ZipFile zipFile = new ZipFile(pathToFinalJar);
-
-        try {
-            FileHeader fileHeader = zipFile.getFileHeader("all.pkg");
-
-            String allPKGPath = Paths.get(outputDirectory, "all.pkg").toAbsolutePath().toString();
-            if (fileHeader != null) {
-                zipFile.extractFile("all.pkg", outputDirectory);
-            }
-            File allPKG = new File(allPKGPath);
-            FileOutputStream fos = new FileOutputStream(allPKG, true);
-            BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(fos));
-            for (String tczPath : totalcrossLibs) {
-                bw.write("[L]" + tczPath);
-                bw.newLine();
-            }
-            if (additionalFilePaths != null) {
-                for (String filePath : additionalFilePaths) {
-                    bw.write("[L]" + filePath);
-                    bw.newLine();
+    /** Regenerate dependency entries instead of appending to a previous build's list. */
+    public boolean includeTCZLibsOnAllPKG() throws IOException {
+        Path manifest = output.resolve("all.pkg");
+        String prefix = "[L]" + libraries + File.separator;
+        List<String> lines = Files.isRegularFile(manifest, LinkOption.NOFOLLOW_LINKS)
+                ? Files.readAllLines(manifest) : new ArrayList<>();
+        removeStaleLibraries(lines);
+        boolean generated = lines.removeIf(line -> line.startsWith(prefix));
+        if (totalcrossLibs.isEmpty() && !generated) return false;
+        if (Files.isSymbolicLink(manifest)) throw new IOException("Unsafe package list " + manifest);
+        try (ZipFile archive = new ZipFile(jar.toFile())) {
+            var template = archive.getEntry("all.pkg");
+            if (template != null) {
+                try (var input = archive.getInputStream(template)) {
+                    lines.clear();
+                    new String(input.readAllBytes(), StandardCharsets.UTF_8).lines().forEach(lines::add);
                 }
             }
-            bw.close();
-            fos.close();
-
-        } catch (IOException e) {
-            e.printStackTrace();
-
         }
-        return true;
+        for (Path tcz : totalcrossLibs) lines.add("[L]" + tcz);
+        if (additionalFilePaths != null) {
+            for (String path : additionalFilePaths) {
+                if (!lines.contains("[L]" + path)) lines.add("[L]" + path);
+            }
+        }
+        if (lines.isEmpty()) Files.deleteIfExists(manifest);
+        else Files.write(manifest, lines);
+        return !totalcrossLibs.isEmpty();
     }
 
-    /**
-     * TotalCross tcz files are only loaded by the vm as totalcross libraries when
-     * it ends with Lib.tcz, i.e, KnowCodeXMLLib.tcz. This function adds a Lib, to
-     * the end of the word if it doesn't ends with Lib already. Used to find tcz
-     * inside a jar and to create libraries.
-     * 
-     * @param libName
-     * @return
-     */
+    // The SDK can leave a library in install/ when an application drops the dependency.
+    private void removeStaleLibraries(List<String> previousEntries) throws IOException {
+        if (!Files.isDirectory(libraries, LinkOption.NOFOLLOW_LINKS)) return;
+        Path install = output.resolve("install");
+        try (var previous = Files.newDirectoryStream(libraries, "*Lib.tcz")) {
+            for (Path old : previous) {
+                if (!previousEntries.contains("[L]" + old) || totalcrossLibs.contains(old)
+                        || !Files.isRegularFile(old, LinkOption.NOFOLLOW_LINKS)) continue;
+                for (String target : List.of("linux", "linux_arm", "linux_arm64", "macos", "win32")) {
+                    Path copy = install.resolve(target).resolve(old.getFileName());
+                    if (!Files.isSymbolicLink(install) && !Files.isSymbolicLink(copy.getParent())
+                            && Files.isRegularFile(copy, LinkOption.NOFOLLOW_LINKS) && Files.mismatch(old, copy) == -1) {
+                        Files.delete(copy);
+                    }
+                }
+                Files.delete(old);
+            }
+        }
+    }
+
+    /** The TotalCross VM recognizes library archives by their Lib.tcz suffix. */
     static String verifyAndFixLibName(String libName) {
-        if (libName.length() < 3 || !libName.endsWith("Lib")) {
-            return libName + "Lib";
+        return libName.endsWith("Lib") ? libName : libName + "Lib";
+    }
+
+    public void addFileToJar(String path) throws IOException {
+        addFileToJar(path, jar.toString());
+    }
+
+    /** Update a sibling copy so attachment errors leave the original JAR intact. */
+    public void addFileToJar(String path, String zipPath) throws IOException {
+        Path tcz = Path.of(path);
+        if (!Files.isRegularFile(tcz) || Files.size(tcz) == 0) {
+            throw new IOException("Missing or empty TotalCross library: " + tcz);
         }
-        return libName;
-    }
-
-    /**
-     * Add a file to the final build jar
-     * 
-     * @param path
-     */
-    public void addFileToJar(String path) {
-        addFileToJar(path, pathToFinalJar);
-    }
-
-    /**
-     * Add a file to a zip file.
-     * 
-     * @param path
-     * @param zipPath
-     */
-    public void addFileToJar(String path, String zipPath) {
+        Path jar = Path.of(zipPath).toAbsolutePath();
+        Path temporary = Files.createTempFile(jar.getParent(), "totalcross-", ".jar");
         try {
-            ZipFile zipFile = new ZipFile(zipPath);
-            ZipParameters parameters = new ZipParameters();
-            parameters.setCompressionMethod(CompressionMethod.DEFLATE);
-            parameters.setCompressionLevel(CompressionLevel.NORMAL);
-            zipFile.addFile(new File(path), parameters);
-        } catch (IOException e) {
-            e.printStackTrace();
+            Files.copy(jar, temporary, StandardCopyOption.REPLACE_EXISTING);
+            try (var zip = FileSystems.newFileSystem(temporary)) {
+                Files.copy(tcz, zip.getPath("/", tcz.getFileName().toString()), StandardCopyOption.REPLACE_EXISTING);
+            }
+            Files.move(temporary, jar, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
         }
     }
 

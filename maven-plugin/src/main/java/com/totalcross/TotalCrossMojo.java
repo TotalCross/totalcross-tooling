@@ -80,22 +80,24 @@ public class TotalCrossMojo extends AbstractMojo {
     private TCZUtils tczUtils;
 
     public void execute() throws MojoExecutionException, MojoFailureException {
-        tczUtils = new TCZUtils(mavenProject);
+        tczUtils = new TCZUtils(Path.of(outputDirectory), finalName + "." + packaging);
         tczUtils.setAdditionalFilePaths(externalResources);
-        addDependenciesToClasspath();
+        // Library identity follows the Maven artifact, even when the application name is set.
+        String deployName = totalcrossLib ? TCZUtils.verifyAndFixLibName(mavenProject.getArtifactId())
+                : (name == null || name.isBlank() ? mavenProject.getArtifactId() : name);
         try {
-            setupSDKPath();
+            addDependenciesToClasspath();
+            deployThroughSharedService(deployName);
+            if (totalcrossLib) {
+                Path tcz = Paths.get(outputDirectory, deployName + ".tcz");
+                tczUtils.addFileToJar(tcz.toString());
+            }
         } catch (IOException e) {
-            throw new MojoExecutionException(e.getMessage(), e);
-        }
-        deployThroughSharedService();
-        if (totalcrossLib) {
-            String pathToTCZ = Paths.get(outputDirectory, name + ".tcz").toAbsolutePath().toString();
-            tczUtils.addFileToJar(pathToTCZ);
+            throw new MojoExecutionException("TotalCross packaging failed for " + deployName + ": " + e.getMessage(), e);
         }
     }
 
-    private void addDependenciesToClasspath() {
+    private void addDependenciesToClasspath() throws IOException {
         getLog().info("┌───────── Adding Dependencies to classPath ──────────┐");
         int countTCDeps = 0;
         for (Artifact artifact : mavenProject.getArtifacts()) {
@@ -151,7 +153,8 @@ public class TotalCrossMojo extends AbstractMojo {
         return Paths.get(System.getProperty("user.home"), ".totalcross", "sdk");
     }
 
-    private void deployThroughSharedService() throws MojoExecutionException {
+    void deployThroughSharedService(String deployName) throws MojoExecutionException, IOException {
+        setupSDKPath();
         Artifact sdk = mavenProject.getArtifactMap().get(ArtifactUtils.versionlessKey("com.totalcross", "totalcross-sdk"));
         if (sdk == null || sdk.getFile() == null) throw new MojoExecutionException("TotalCross SDK artifact is not resolved");
         List<Path> artifacts = new ArrayList<>();
@@ -168,8 +171,6 @@ public class TotalCrossMojo extends AbstractMojo {
             }
         }
         List<String> options = new ArrayList<>();
-        String deployName = totalcrossLib ? TCZUtils.verifyAndFixLibName(mavenProject.getArtifactId())
-                : (name == null || name.isBlank() ? mavenProject.getArtifactId() : name);
         options.add("/p");
         options.add("/n"); options.add(deployName);
         if (activationKey != null && !activationKey.isBlank()) { options.add("/r"); options.add(activationKey); }
