@@ -13,9 +13,13 @@ the preview and the distribution. Stop for human review.
 ## Progress
 
 - [x] 2026-12-29. Verify all 44 kit checksums and reproduce Preview 9.
-- [ ] Fix Java and run unit, protocol and host regressions. Hand off the SHA.
+- [x] Fix Java and run unit, protocol and host regressions. Hand off the SHA.
 - [ ] Clean the universal extension and verify its behavior and timings.
 - [ ] Verify the exact assembly, examples, desktop profiles and local archive.
+
+- [x] 2026-12-29 00:45 BRT. Verify closed VSIX, official gate, the
+  isolated FINAL=1 exercise, XML interactions and all native controls.
+- [ ] Finish sequential performance comparisons and seal the evidence.
 
 ## Context and Orientation
 
@@ -52,6 +56,10 @@ start Phase D. Return to the previous isolated profile to roll back.
 
 Both Preview 9 tests exit 1. Only inherited cases lose the 1,045 stamp pixels.
 
+The unchecked Windows Pageant helper was present alongside node-gyp
+artifacts. Deployment uses password and keyboard authentication. The
+universal archive now excludes those native files and keeps the licenses.
+
 ## Decision Log
 
 Keep worker replacement on resize. Revisit same-session SCREEN_CHANGE after
@@ -60,7 +68,16 @@ The scaled Graphics.getPixel work and RC2 remain independent.
 
 ## Outcomes & Retrospective
 
-In progress. The independent distribution handoff precedes final packaging.
+The handoff used Java a3ae1f4b8137137f5d86bf5e2970b0a7ff0f7414.
+Extension packaging is 3b507570b9423180de482e6e34ed542722826dea. The
+08R checkpoint is 458ec8d. The local distribution agent used the existing
+central scripts in E/distribution. E/AGENT-2.md records the separate review
+request. The external session has not confirmed its own reproduction.
+
+Use E/private/candidate10.json for this rehearsal only. Both protocol and
+host checks passed on the final VSIX. The preliminary 46-file manifest
+matched all four frozen library files. The isolated VM was stopped. No
+desktop window was opened. Never include private inputs in review archives.
 
 ## Editorial Report
 
