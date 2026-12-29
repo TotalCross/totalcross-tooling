@@ -39,6 +39,7 @@ function png(frame: Pixels): string {
 export class PreviewView implements vscode.Disposable {
     private revision = 0;
     private latest?: Pixels;
+    private profile?: readonly number[];
     private intent?: {type: string; revision: number; workspace: string; className: string; manual: boolean};
     private rejected = -1;
     private serial = 0;
@@ -99,9 +100,10 @@ export class PreviewView implements vscode.Disposable {
         if (this.ready) void this.panel.webview.postMessage({type: 'status', text, problem, revision: this.revision});
     }
 
-    offer(frame: Pixels, revision: number): void {
+    offer(frame: Pixels, revision: number, profile?: readonly number[]): void {
         if (revision !== this.revision || revision === this.rejected) return;
         this.latest = frame;
+        this.profile = profile;
         this.problem = undefined;
         this.serial++;
         this.flush();
@@ -109,10 +111,11 @@ export class PreviewView implements vscode.Disposable {
 
     private flush(): void {
         if (!this.ready || this.busy || !this.latest || !this.panel.visible) return;
-        const {width, height, rgba} = this.latest;
+        const {width, height, density, rgba} = this.latest;
         const serial = this.busy = this.serial;
         const payload = this.fallback ? {png: png(this.latest)} : {rgba};
-        void this.panel.webview.postMessage({type: 'frame', revision: this.revision, serial, width, height, ...payload})
+        void this.panel.webview.postMessage({type: 'frame', revision: this.revision, serial, width, height, density,
+            logicalWidth: this.profile?.[0], logicalHeight: this.profile?.[1], ...payload})
             .then(ok => { if (!ok && this.busy === serial) this.busy = undefined; },
                 () => { if (this.busy === serial) this.busy = undefined; });
     }
@@ -149,7 +152,7 @@ button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:
 #stale strong{font-weight:600}#detail{flex-basis:100%;overflow-wrap:anywhere;white-space:pre-wrap}
 #feedback{position:absolute;right:8px;top:6px;pointer-events:none;z-index:1}
 #feedback:not(:empty){padding:4px 8px;border-radius:4px;background:var(--vscode-badge-background);color:var(--vscode-badge-foreground);box-shadow:0 1px 4px var(--vscode-widget-shadow)}
-#stage{position:relative}canvas{display:block;margin:0 auto;max-width:100%;height:auto;touch-action:none}
+#stage{position:relative}canvas{display:block;margin:0 auto;width:var(--logical-width);max-width:100%;height:auto;touch-action:none}
 body[data-state="error"] canvas{filter:grayscale(.45) brightness(.68)}
 body:not([data-state="current"]) #stage{pointer-events:none}
 @media (forced-colors:active){body[data-state="error"] canvas{filter:grayscale(1);outline:2px solid CanvasText}}
@@ -241,6 +244,15 @@ window.addEventListener('message',async ({data:m})=>{
    else image=new ImageData(new Uint8ClampedArray(m.rgba),m.width,m.height);
    if(revision!==m.revision||revision<=rejected)return;
    if(canvas.width!==m.width||canvas.height!==m.height){canvas.width=m.width;canvas.height=m.height;}
+   const density=Number.isFinite(m.density)&&m.density>0?m.density:1;
+   const logicalWidth=m.logicalWidth||Math.max(1,Math.round(m.width/density));
+   const logicalHeight=m.logicalHeight||Math.max(1,Math.round(m.height/density));
+   if(canvas.dataset.logicalWidth!==String(logicalWidth)||canvas.dataset.logicalHeight!==String(logicalHeight)){
+     canvas.style.setProperty('--logical-width',logicalWidth+'px');
+     canvas.style.aspectRatio=logicalWidth+' / '+logicalHeight;
+     canvas.dataset.logicalWidth=String(logicalWidth);
+     canvas.dataset.logicalHeight=String(logicalHeight);
+   }
    if(m.png)ctx.drawImage(image,0,0);else ctx.putImageData(image,0,0);
    canvas.dataset.generation=String(revision);
    canvas.dataset.format=m.png?'png':'rgba';
@@ -255,10 +267,17 @@ window.addEventListener('message',async ({data:m})=>{
 function point(e,down){
  const r=canvas.getBoundingClientRect();
  const at=(p,origin,extent,size)=>Math.max(0,Math.min(size-1,Math.floor((p-origin)*size/extent)));
- const values=[at(e.clientX,r.left,r.width,canvas.width),at(e.clientY,r.top,r.height,canvas.height),Math.max(0,e.button),down];api.postMessage({command:'pointer',revision,values});return values;
+ const x=at(e.clientX,r.left,r.width,Number(canvas.dataset.logicalWidth));
+ const y=at(e.clientY,r.top,r.height,Number(canvas.dataset.logicalHeight));
+ const button=pointers.get(e.pointerId)?.[2]??Math.max(0,e.button);
+ const values=[x,y,button,down];
+ if(down!==undefined)api.postMessage({command:'pointer',revision,values});
+ return values;
 }
 canvas.onpointerdown=e=>{if(document.body.dataset.state!=='current')return;canvas.focus();canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,point(e,true));};
-canvas.onpointerup=canvas.onpointercancel=e=>{if(pointers.delete(e.pointerId))point(e,false);};
+// SDK 7.3.0 accepts press and release only. Never translate a drag into repeated presses.
+canvas.onpointermove=e=>{if(pointers.has(e.pointerId))pointers.set(e.pointerId,point(e));};
+canvas.onpointerup=canvas.onpointercancel=e=>{if(pointers.has(e.pointerId)){point(e,false);pointers.delete(e.pointerId);}};
 canvas.oncontextmenu=e=>e.preventDefault();
 const held=new Set();
 function key(code,down,modifiers){api.postMessage({command:'key',revision,values:[code,down,modifiers]});}
@@ -266,10 +285,12 @@ canvas.onkeydown=canvas.onkeyup=e=>{
  if(document.body.dataset.state!=='current')return;
  e.preventDefault();
  const down=e.type==='keydown';
- if(down)held.add(e.keyCode);else held.delete(e.keyCode);
- key(e.keyCode,down,+e.shiftKey+2*e.ctrlKey+4*e.altKey);
+ // SpecialKeys.BACKSPACE in SDK 7.3.0. A release must use the same translation.
+ const code=e.key==='Backspace'||e.keyCode===8?-1011:e.keyCode;
+ if(down)held.add(code);else if(!held.delete(code))return;
+ key(code,down,+e.shiftKey+2*e.ctrlKey+4*e.altKey);
 };
-canvas.onblur=()=>{for(const code of held)key(code,false,0);held.clear();};
+canvas.onblur=releaseInput;
 api.postMessage({type:'ready'});
 </script></body></html>`;
 }

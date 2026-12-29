@@ -186,7 +186,7 @@ class Session {
         const candidate = this.candidate = new PreviewWorker((frame, generation) => {
             if (generation !== this.revision || this.closed) return;
             if (candidate !== this.current && candidate !== this.candidate) return;
-            this.view.offer(frame, generation);
+            this.view.offer(frame, generation, profile);
             if (this.presented !== generation) {
                 this.presented = generation;
                 const help = this.mode === 'manual' ? 'Manual · build and refresh' :

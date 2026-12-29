@@ -22,7 +22,7 @@ suite('Preview panel', () => {
             visibility.fire();
             assert.equal(sent.pop().type, 'release-input');
             for (let i = 0; i < 100; i++) {
-                view.offer({width: 1, height: 1, density: 1, rgba: new Uint8Array([i, 0, 0, 255]).buffer}, 1);
+                view.offer({width: 1, height: 1, density: 1.5, rgba: new Uint8Array([i, 0, 0, 255]).buffer}, 1);
             }
             assert.equal(sent.filter(m => m.type === 'frame').length, 0);
             fake.visible = true;
@@ -30,6 +30,7 @@ suite('Preview panel', () => {
             const frames = sent.filter(m => m.type === 'frame');
             assert.equal(frames.length, 1);
             assert.equal(new Uint8Array(frames[0].rgba)[0], 99);
+            assert.equal(frames[0].density, 1.5);
         } finally {
             view.dispose();
             receive.dispose();
