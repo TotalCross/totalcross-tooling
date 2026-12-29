@@ -31,7 +31,8 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
   private boolean streaming;
   private Thread fenceThread;
   private FrameData fencedFrame;
-  private volatile Throwable eventLoopFailure;
+  // One scope per serialized START/SHOW. A late writer can only affect its captured scope.
+  private volatile PresentationFailures presentation;
 
   public ReflectiveRuntimeBridge(ClassLoader applicationLoader) {
     this.parentLoader = applicationLoader.getParent();
@@ -44,10 +45,10 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
   public void start(String mainClass, String[] args, FrameSink sink) {
     try {
       this.frameSink = sink;
-      eventLoopFailure = null;
       if (session == null && applicationLoader instanceof PreviewApplicationClassLoader) {
         applicationLoader = new PreviewApplicationClassLoader(applicationPaths, parentLoader);
       }
+      presentation = new PresentationFailures(Class.forName(mainClass, false, applicationLoader));
       Class<?> bootstrapType = Class.forName("tc.preview.PreviewBootstrap", true, applicationLoader);
       Class<?> sinkType = Class.forName("tc.preview.PreviewFrameSink", true, applicationLoader);
       Object frameSink = Proxy.newProxyInstance(applicationLoader, new Class<?>[] { sinkType },
@@ -66,6 +67,8 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
       renderFence();
     } catch (ReflectiveOperationException e) {
       throw commandFailure("unable to start TotalCross preview session", e);
+    } finally {
+      presentation = null;
     }
   }
 
@@ -119,10 +122,18 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
 
   public void show(String className) {
     if (session == null) throw new IllegalStateException("preview session has not started");
-    eventLoopFailure = null;
+    try {
+      present(className);
+    } finally {
+      presentation = null;
+    }
+  }
+
+  private void present(String className) {
     synchronized (fenceMonitor) { streaming = false; }
     if (publicShow != null) {
       try {
+        presentation = new PresentationFailures(Class.forName(className, false, applicationLoader));
         publicShow.invoke(session, className);
         renderFence();
         return;
@@ -152,6 +163,7 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
         throw new IllegalArgumentException(className + " does not have an accessible no-argument constructor");
       }
       Method showMethod = containerType.isAssignableFrom(selectedType) ? showContainer : showControl;
+      presentation = new PresentationFailures(selectedType);
       Object selected = constructor.newInstance();
       try {
         showMethod.invoke(launcher, selected);
@@ -173,7 +185,8 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
 
   @Override
   public void eventLoopFailure(Throwable failure) {
-    eventLoopFailure = failure;
+    PresentationFailures active = presentation;
+    if (active != null) active.report(failure);
   }
 
   private ClassLoader newApplicationLoader() {
@@ -275,12 +288,15 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
   }
 
   private void throwIfEventLoopFailed() {
-    Throwable failure = eventLoopFailure;
+    PresentationFailures active = presentation;
+    Throwable failure = active == null ? null : active.failure();
     if (failure == null) return;
     StackTraceElement source = null;
     for (StackTraceElement frame : failure.getStackTrace()) {
       if (!frame.getClassName().startsWith("tc.simulator.EventLoop")) {
-        source = frame;
+        // Keep the internal loader identity out of the user-facing source link.
+        source = new StackTraceElement(frame.getClassName(), frame.getMethodName(),
+            frame.getFileName(), frame.getLineNumber());
         break;
       }
     }

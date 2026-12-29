@@ -11,6 +11,7 @@ import totalcross.ui.MainWindow;
 public final class Launcher {
   public static Launcher last;
   public static boolean failShow;
+  public static Runnable onPresent;
   public String action = "";
   public boolean prepared;
   public int pumpCount;
@@ -43,5 +44,8 @@ public final class Launcher {
     }
   }
 
-  private void present() { sink.present(new PreviewFrame()); }
+  private void present() {
+    if (onPresent != null) onPresent.run();
+    sink.present(new PreviewFrame());
+  }
 }

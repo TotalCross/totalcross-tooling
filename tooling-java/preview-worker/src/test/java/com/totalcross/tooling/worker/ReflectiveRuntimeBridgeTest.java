@@ -9,10 +9,64 @@ import org.junit.jupiter.api.Test;
 import tc.simulator.Launcher;
 
 class ReflectiveRuntimeBridgeTest {
+  public static class FailBase extends totalcross.ui.Container {
+    void initUI() { throw new IllegalStateException("Postcard unavailable"); }
+  }
+  public static class Poster extends FailBase { }
+
+  @Test
+  void inheritedFailureNeverPublishesPartialPixelsAndRepairRecovers() {
+    var bridge = new ReflectiveRuntimeBridge(getClass().getClassLoader());
+    List<com.totalcross.tooling.protocol.FrameData> frames = new ArrayList<>();
+    try {
+      bridge.start("previewfixture.PreviewMainWindow", new String[0], frames::add);
+      Launcher.onPresent = () -> {
+        try { new Poster().initUI(); }
+        catch (RuntimeException failure) { bridge.eventLoopFailure(failure); }
+      };
+      for (int i = 0; i < 2; i++) {
+        var failure = assertThrows(IllegalStateException.class, () -> bridge.show(Poster.class.getName()));
+        assertTrue(failure.getMessage().contains("FailBase.initUI"));
+        assertEquals(1, frames.size());
+      }
+      bridge.show("previewfixture.PreviewControl");
+      assertEquals(2, frames.size(), "a delayed Poster error cannot affect another selection");
+      Launcher.onPresent = null;
+      bridge.show(Poster.class.getName());
+      assertEquals(3, frames.size());
+    } finally {
+      Launcher.onPresent = null;
+      bridge.close();
+    }
+  }
+
+  @Test
+  void failedStartupSuppressesTheFirstFrame() {
+    var bridge = new ReflectiveRuntimeBridge(getClass().getClassLoader());
+    List<com.totalcross.tooling.protocol.FrameData> frames = new ArrayList<>();
+    Launcher.onPresent = () -> {
+      var failure = new IllegalStateException("startup");
+      failure.setStackTrace(new StackTraceElement[] {
+          new StackTraceElement(previewfixture.PreviewMainWindow.class.getClassLoader().getName(),
+              null, null, "previewfixture.PreviewMainWindow", "initUI", "PreviewMainWindow.java", 24)
+      });
+      bridge.eventLoopFailure(failure);
+    };
+    try {
+      var failure = assertThrows(IllegalStateException.class,
+          () -> bridge.start("previewfixture.PreviewMainWindow", new String[0], frames::add));
+      assertTrue(failure.getMessage().contains("PreviewMainWindow.java:24"));
+      assertTrue(frames.isEmpty());
+    } finally {
+      Launcher.onPresent = null;
+      bridge.close();
+    }
+  }
+
   @Test
   void publicSessionShowHasPriorityAndAnExecutionFailureDoesNotRetry() {
     ReflectiveRuntimeBridge bridge = new ReflectiveRuntimeBridge(getClass().getClassLoader());
-    bridge.start("future", new String[0], ignored -> { });
+    bridge.start("previewfixture.PreviewMainWindow", new String[] { "future" }, ignored -> { });
     bridge.show("previewfixture.PreviewControl");
     assertEquals("previewfixture.PreviewControl", tc.preview.PreviewBootstrap.FutureSession.called);
     IllegalStateException failure = assertThrows(IllegalStateException.class,

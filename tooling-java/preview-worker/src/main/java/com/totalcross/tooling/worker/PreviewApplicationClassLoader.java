@@ -7,8 +7,11 @@ import java.net.URLClassLoader;
 
 /** Child-first loader for application paths while keeping the worker and SDK parent-owned. */
 final class PreviewApplicationClassLoader extends URLClassLoader {
+  private static final java.util.concurrent.atomic.AtomicLong IDS = new java.util.concurrent.atomic.AtomicLong();
+
   PreviewApplicationClassLoader(URL[] applicationPaths, ClassLoader parent) {
-    super(applicationPaths, parent);
+    // StackTraceElement exposes this name even for an inherited callback from a retired selection.
+    super("tc-loader-" + IDS.incrementAndGet(), applicationPaths, parent);
   }
 
   @Override
