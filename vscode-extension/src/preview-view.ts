@@ -134,13 +134,17 @@ body[data-state="error"] #frame{pointer-events:none}
 const api=acquireVsCodeApi(), canvas=document.getElementById('frame'), ctx=canvas.getContext('2d');
 let revision=0, rejected=-1;
 const pointers=new Map();
-for(const [id,command] of [['refresh','refresh'],['build','build'],['openConfig','extension.previewOpenConfig'],['selectMain','extension.previewSelectMainWindow'],['diagnostics','extension.previewDiagnostics'],['problems','workbench.action.problems']]) document.getElementById(id).onclick=()=>api.postMessage({command});
+for(const [id,command] of [['refresh','refresh'],['build','build'],['openConfig','extension.previewOpenConfig'],['selectMain','extension.previewSelectMainWindow'],['diagnostics','extension.previewDiagnostics']]) document.getElementById(id).onclick=()=>api.postMessage({command});
 function state(value,problem){
  if(document.body.dataset.state===value && !problem)return;
  document.body.dataset.state=value;
  const stale=document.getElementById('stale');
  stale.hidden=!problem;
  if(problem){
+   const action=document.getElementById('problems');
+   const compilation=problem==='compilation';
+   action.textContent=compilation?'Show Problems':'Preview diagnostics';
+   action.onclick=()=>api.postMessage({command:compilation?'showProblems':'extension.previewDiagnostics'});
    stale.querySelector('strong').textContent=problem==='compilation'?'Compilation failed':'Preview unavailable';
    stale.querySelector('span').textContent=value==='error'?'Showing the last successful preview.':'No preview available yet.';
  }

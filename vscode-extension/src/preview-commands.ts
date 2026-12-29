@@ -27,6 +27,16 @@ function component(doc?: vscode.TextDocument): string | undefined {
     return sourceClassName(doc.getText(), doc.fileName);
 }
 
+/** Never dispatch arbitrary workbench commands from a webview. */
+export function previewAction(action: unknown): string | undefined {
+    switch (action) {
+        case 'showProblems': return 'workbench.action.problems.focus';
+        case 'extension.previewOpenConfig':
+        case 'extension.previewSelectMainWindow':
+        case 'extension.previewDiagnostics': return action;
+    }
+}
+
 /** A panel owns its watchers and processes. Only the latest intent may publish. */
 class Session {
     private readonly view: PreviewView;
@@ -54,10 +64,12 @@ class Session {
             if (m.command === 'build') void this.build();
             if (m.command === 'pointer') this.current?.control(Kind.Pointer, m.values);
             if (m.command === 'key') this.current?.control(Kind.Key, m.values);
-            if (m.command === 'workbench.action.problems' || m.command === 'extension.previewOpenConfig' ||
-                m.command === 'extension.previewSelectMainWindow' || m.command === 'extension.previewDiagnostics') {
-                void vscode.commands.executeCommand(m.command);
-            }
+            const command = previewAction(m.command);
+            if (command) void vscode.commands.executeCommand(command).then(undefined, error => {
+                if (this.closed) return;
+                const hint = m.command === 'showProblems' ? ' Open View → Problems manually.' : '';
+                void vscode.window.showErrorMessage('TotalCross Preview: ' + message(error) + hint);
+            });
         });
         this.listeners.push(vscode.window.onDidChangeActiveTextEditor(editor => {
             if (!editor || !this.model?.sources.some(root => isWorkspaceFile(editor.document.fileName, root))) return;
