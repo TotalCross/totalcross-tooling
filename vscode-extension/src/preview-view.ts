@@ -40,6 +40,7 @@ export class PreviewView implements vscode.Disposable {
     private revision = 0;
     private latest?: Pixels;
     private intent?: {type: string; revision: number; workspace: string; className: string};
+    private rejected = -1;
     private serial = 0;
     private busy?: number;
     private ready = false;
@@ -64,6 +65,8 @@ export class PreviewView implements vscode.Disposable {
                 else if (this.serial === message.serial) this.latest = undefined;
                 this.busy = undefined;
                 this.flush();
+            } else if (message?.command === 'pointer' || message?.command === 'key') {
+                if (message.revision === this.revision && this.rejected !== this.revision) this.action(message);
             } else if (message?.command) this.action(message);
         });
         this.visibility = panel.onDidChangeViewState(() => {
@@ -74,6 +77,11 @@ export class PreviewView implements vscode.Disposable {
     }
 
     begin(revision: number, workspace: string, className: string): void {
+        if (revision < this.revision) return;
+        if (revision !== this.revision) {
+            this.problem = undefined;
+            this.status = className || 'Opening Java project…';
+        }
         this.revision = revision;
         this.latest = undefined;
         this.intent = {type: 'intent', revision, workspace, className};
@@ -81,13 +89,18 @@ export class PreviewView implements vscode.Disposable {
     }
 
     note(text: string, problem?: 'compilation' | 'reload'): void {
+        if (this.rejected === this.revision && !problem) return;
+        if (problem) {
+            this.rejected = this.revision;
+            this.latest = undefined;
+        }
         this.status = text;
         this.problem = problem;
         if (this.ready) void this.panel.webview.postMessage({type: 'status', text, problem, revision: this.revision});
     }
 
     offer(frame: Pixels, revision: number): void {
-        if (revision !== this.revision) return;
+        if (revision !== this.revision || revision === this.rejected) return;
         this.latest = frame;
         this.problem = undefined;
         this.serial++;
@@ -119,7 +132,7 @@ button:hover{background:var(--vscode-button-secondaryHoverBackground)}
 button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:2px}
 #stale{display:none;padding:8px 12px;color:var(--vscode-inputValidation-errorForeground,var(--vscode-foreground));background:var(--vscode-inputValidation-errorBackground);border-block:1px solid var(--vscode-inputValidation-errorBorder);font:var(--vscode-font-size) var(--vscode-font-family)}
 #stale[hidden]{display:none}#stale:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-#stale strong{font-weight:600}
+#stale strong{font-weight:600}#detail{flex-basis:100%;overflow-wrap:anywhere;white-space:pre-wrap}
 #stage{position:relative}canvas{display:block;margin:0 auto;max-width:100%;height:auto;touch-action:none}
 body[data-state="error"] canvas{filter:grayscale(.45) brightness(.68)}
 body:not([data-state="current"]) #stage{pointer-events:none}
@@ -128,11 +141,11 @@ canvas:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:
 body[data-state="error"] #frame{pointer-events:none}
 </style></head><body data-state="waiting"><header><span id="status" role="status"></span>
 <button id="openConfig">Preview configuration</button><button id="selectMain">Select MainWindow</button><button id="diagnostics">Preview diagnostics</button><button id="build">Build project</button><button id="refresh">Refresh</button></header>
-<div id="stale" role="alert" aria-live="assertive" hidden><strong></strong><span>Showing the last successful preview.</span><button id="problems">Show Problems</button></div>
+<div id="stale" role="alert" aria-live="assertive" hidden><strong></strong><div id="detail"></div><span>Showing the last successful preview.</span><button id="problems">Show Problems</button></div>
 <div id="stage"><canvas width="1" height="1" id="frame" tabindex="0" aria-label="TotalCross Live Preview"></canvas></div>
 <script nonce="${nonce}">
 const api=acquireVsCodeApi(), canvas=document.getElementById('frame'), ctx=canvas.getContext('2d');
-let revision=0, rejected=-1;
+let revision=0, rejected=-1, selection='';
 const pointers=new Map();
 for(const [id,command] of [['refresh','refresh'],['build','build'],['openConfig','extension.previewOpenConfig'],['selectMain','extension.previewSelectMainWindow'],['diagnostics','extension.previewDiagnostics']]) document.getElementById(id).onclick=()=>api.postMessage({command});
 function state(value,problem){
@@ -150,17 +163,19 @@ function state(value,problem){
  }
  if(value!=='current')releaseInput();
 }
-function releaseInput(){for(const code of held)key(code,false,0);held.clear();for(const [id,values] of pointers){api.postMessage({command:'pointer',values:[values[0],values[1],values[2],false]});if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}pointers.clear();canvas.blur();}
+function releaseInput(){for(const code of held)key(code,false,0);held.clear();for(const [id,values] of pointers){api.postMessage({command:'pointer',revision,values:[values[0],values[1],values[2],false]});if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}pointers.clear();canvas.blur();}
 window.addEventListener('message',async ({data:m})=>{
  if(m.type==='release-input')releaseInput();
- if(m.type==='intent'){
+ if(m.type==='intent' && m.revision>=revision){
    revision=m.revision;
    if(document.getElementById('stale').hidden)state('waiting');
+   selection=m.className;
    api.setState({workspace:m.workspace,presentation:{className:m.className}});
  }
  if(m.type==='status' && m.revision===revision){
-   document.getElementById('status').textContent=m.text;
+   document.getElementById('status').textContent=m.problem?selection||'TotalCross':m.text;
    if(m.problem){
+     document.getElementById('detail').textContent=m.text;
      rejected=revision;
      state(canvas.dataset.generation?'error':'unavailable',m.problem);
    }
@@ -168,8 +183,7 @@ window.addEventListener('message',async ({data:m})=>{
  if(m.type!=='frame')return;
  const ack={type:'ack',serial:m.serial};
  try{
-   if(m.revision<revision)return;
-   revision=m.revision;
+   if(m.revision!==revision)return;
    let image;
    if(m.png){image=new Image(); image.src=m.png; await image.decode();}
    else if(!(m.rgba instanceof ArrayBuffer)){ack.fallback=true;return;}
@@ -185,13 +199,13 @@ window.addEventListener('message',async ({data:m})=>{
 function point(e,down){
  const r=canvas.getBoundingClientRect();
  const at=(p,origin,extent,size)=>Math.max(0,Math.min(size-1,Math.floor((p-origin)*size/extent)));
- const values=[at(e.clientX,r.left,r.width,canvas.width),at(e.clientY,r.top,r.height,canvas.height),Math.max(0,e.button),down];api.postMessage({command:'pointer',values});return values;
+ const values=[at(e.clientX,r.left,r.width,canvas.width),at(e.clientY,r.top,r.height,canvas.height),Math.max(0,e.button),down];api.postMessage({command:'pointer',revision,values});return values;
 }
 canvas.onpointerdown=e=>{if(document.body.dataset.state!=='current')return;canvas.focus();canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,point(e,true));};
 canvas.onpointerup=canvas.onpointercancel=e=>{if(pointers.delete(e.pointerId))point(e,false);};
 canvas.oncontextmenu=e=>e.preventDefault();
 const held=new Set();
-function key(code,down,modifiers){api.postMessage({command:'key',values:[code,down,modifiers]});}
+function key(code,down,modifiers){api.postMessage({command:'key',revision,values:[code,down,modifiers]});}
 canvas.onkeydown=canvas.onkeyup=e=>{
  if(document.body.dataset.state!=='current')return;
  e.preventDefault();

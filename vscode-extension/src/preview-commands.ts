@@ -44,6 +44,7 @@ class Session {
     private observer?: vscode.Disposable;
     private model?: IdeModel;
     private current?: PreviewWorker;
+    private currentModel?: IdeModel;
     private candidate?: PreviewWorker;
     private main = '';
     private target = '';
@@ -145,7 +146,8 @@ class Session {
                 this.view.begin(id, this.folder.uri.toString(), name);
                 await checkOutput(model, name);
                 if (this.revision !== id) return;
-                if (!replace && this.current?.alive && name !== this.main) {
+                // A failed or superseded replacement leaves the old worker on its old profile.
+                if (!replace && this.currentModel === model && this.current?.alive && name !== this.main) {
                     try { await this.current.show(name, id); return; }
                     catch (e) {
                         if (!message(e).includes('MAIN_WINDOW:')) throw e;
@@ -210,6 +212,7 @@ class Session {
             if (this.revision !== id) return;
             const old = this.current;
             this.current = candidate;
+            this.currentModel = model;
             void old?.stop();
         } finally {
             if (candidate !== this.current) await candidate.stop();
