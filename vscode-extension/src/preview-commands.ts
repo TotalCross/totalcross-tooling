@@ -9,6 +9,7 @@ import {isJavaFile, isWorkspaceFile, sourceClassName} from './preview-editor';
 import {configurationClassPath, configPath, discoverMainWindowCandidates, readPreviewConfiguration,
     writePreviewConfiguration} from './preview-config';
 import {PreviewWorker} from './preview-worker';
+import {reservePreviewGroup} from './preview-group';
 import {PreviewView} from './preview-view';
 import {Kind} from './preview-wire';
 
@@ -272,8 +273,14 @@ export class PreviewManager {
         const launch = this.launch;
         await stop;
         if (launch !== this.launch) { panel?.dispose(); return; }
-        panel ??= vscode.window.createWebviewPanel('totalcrossPreview', 'TotalCross Live Preview',
-            {viewColumn: vscode.ViewColumn.Beside, preserveFocus: true}, {retainContextWhenHidden: true});
+        // Restored groups already carry the user's native lock state.
+        if (!panel) {
+            const previous = vscode.window.tabGroups.all.map(g => g.viewColumn);
+            panel = vscode.window.createWebviewPanel('totalcrossPreview', 'TotalCross Live Preview',
+                {viewColumn: vscode.ViewColumn.Beside, preserveFocus: true}, {retainContextWhenHidden: true});
+            const reservation = reservePreviewGroup(panel, previous, this.log);
+            panel.onDidDispose(() => reservation.dispose());
+        }
         const session = this.session = new Session(folder, panel, this.jar, this.log);
         void vscode.commands.executeCommand('setContext', 'totalcross.previewActive', true);
         panel.onDidDispose(() => { if (session === this.session) void this.stop(false); });
