@@ -120,16 +120,30 @@ export class PreviewView implements vscode.Disposable {
     dispose(): void { this.ready = false; this.latest = undefined; this.listener.dispose(); this.visibility.dispose(); }
 }
 
+// Local line icons inherit the workbench theme, including forced colors.
+function tool(id: string, label: string, path: string, attributes = ''): string {
+    return `<button id="${id}" title="${label}" aria-label="${label}" ${attributes}>
+<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none"
+ stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg></button>`;
+}
+
 function html(): string {
     const nonce = randomBytes(16).toString('hex');
     return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'">
 <style nonce="${nonce}">
-body{padding:0;margin:0}header{display:flex;align-items:center;gap:8px;padding:8px;flex-wrap:wrap}
-#status{flex:1;min-width:120px;overflow-wrap:anywhere;font:var(--vscode-font-size) var(--vscode-font-family)}
-button{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);border:none;padding:5px 9px;cursor:pointer}
-button:hover{background:var(--vscode-button-secondaryHoverBackground)}
-button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:2px}
+body{padding:0;margin:0;font:var(--vscode-font-size) var(--vscode-font-family);color:var(--vscode-foreground)}
+header{display:flex;align-items:center;gap:2px;padding:4px 6px;border-bottom:1px solid var(--vscode-panel-border);position:relative}
+#status{flex:1;min-width:0;overflow-wrap:anywhere;padding-inline:4px;font-weight:500}
+button{font:inherit;cursor:pointer;color:inherit;background:none;border:none;border-radius:4px;padding:5px 9px}
+header>button{display:grid;place-items:center;width:28px;height:28px;flex-shrink:0;padding:0}
+button:hover,button[aria-expanded=true]{background:var(--vscode-toolbar-hoverBackground)}
+button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:-1px}
+#actions{position:absolute;z-index:2;top:100%;right:6px;padding:4px;border:1px solid var(--vscode-menu-border,var(--vscode-contrastBorder,transparent));border-radius:5px;background:var(--vscode-menu-background,var(--vscode-editor-background));color:var(--vscode-menu-foreground);box-shadow:0 2px 8px var(--vscode-widget-shadow)}
+#actions button{display:block;text-align:left;width:100%}
+#actions button:hover,#actions button:focus-visible{background:var(--vscode-menu-selectionBackground);color:var(--vscode-menu-selectionForeground)}
+#problems{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground)}
+#problems:hover{background:var(--vscode-button-secondaryHoverBackground)}
 #stale{display:none;padding:8px 12px;color:var(--vscode-inputValidation-errorForeground,var(--vscode-foreground));background:var(--vscode-inputValidation-errorBackground);border-block:1px solid var(--vscode-inputValidation-errorBorder);font:var(--vscode-font-size) var(--vscode-font-family)}
 #stale[hidden]{display:none}#stale:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #stale strong{font-weight:600}#detail{flex-basis:100%;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -140,14 +154,42 @@ body:not([data-state="current"]) #stage{pointer-events:none}
 canvas:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:-1px}
 body[data-state="error"] #frame{pointer-events:none}
 </style></head><body data-state="waiting"><header><span id="status" role="status"></span>
-<button id="openConfig">Preview configuration</button><button id="selectMain">Select MainWindow</button><button id="diagnostics">Preview diagnostics</button><button id="build">Build project</button><button id="refresh">Refresh</button></header>
+${tool('refresh', 'Refresh', 'M20 5v6h-6 M20 11a8 8 0 1 0-2 7')}
+${tool('build', 'Build project', 'M3 5l4-3 10 8-4 5-5-6-2 2-4-3z M12 14l-7 8-3-3 7-8 M17 10l4 3-4 5-4-3')}
+${tool('diagnostics', 'Preview diagnostics', 'M3 4h18v16H3z M7 9l3 3-3 3 M13 15h4')}
+${tool('more', 'More actions', 'M5 12h.5 M12 12h.5 M19 12h.5', 'aria-controls="actions" aria-expanded="false"')}
+<div id="actions" role="group" aria-label="More actions" hidden>
+<button id="openConfig">Preview configuration</button><button id="selectMain">Select MainWindow</button>
+</div></header>
 <div id="stale" role="alert" aria-live="assertive" hidden><strong></strong><div id="detail"></div><span>Showing the last successful preview.</span><button id="problems">Show Problems</button></div>
 <div id="stage"><canvas width="1" height="1" id="frame" tabindex="0" aria-label="TotalCross Live Preview"></canvas></div>
 <script nonce="${nonce}">
 const api=acquireVsCodeApi(), canvas=document.getElementById('frame'), ctx=canvas.getContext('2d');
 let revision=0, rejected=-1, selection='';
 const pointers=new Map();
-for(const [id,command] of [['refresh','refresh'],['build','build'],['openConfig','extension.previewOpenConfig'],['selectMain','extension.previewSelectMainWindow'],['diagnostics','extension.previewDiagnostics']]) document.getElementById(id).onclick=()=>api.postMessage({command});
+const more=document.getElementById('more'), actions=document.getElementById('actions');
+function menu(open,restore=false){
+ actions.hidden=!open;
+ more.setAttribute('aria-expanded',String(open));
+ if(open)actions.firstElementChild.focus();
+ else if(restore)more.focus();
+}
+more.onclick=()=>menu(actions.hidden);
+document.addEventListener('keydown',e=>{
+ if(actions.hidden)return;
+ if(e.key==='Escape'){e.preventDefault();menu(false,true);}
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault();
+   const items=[...actions.children], step=e.key==='ArrowDown'?1:-1;
+   items[(items.indexOf(document.activeElement)+step+items.length)%items.length].focus();
+ }
+});
+for(const type of ['pointerdown','focusin'])document.addEventListener(type,e=>{
+ if(!actions.hidden&&!actions.contains(e.target)&&!more.contains(e.target))menu(false);
+});
+for(const [id,command] of [['refresh','refresh'],['build','build'],['openConfig','extension.previewOpenConfig'],['selectMain','extension.previewSelectMainWindow'],['diagnostics','extension.previewDiagnostics']]){
+ document.getElementById(id).onclick=()=>{if(!actions.hidden)menu(false,true);api.postMessage({command});};
+}
 function state(value,problem){
  if(document.body.dataset.state===value && !problem)return;
  document.body.dataset.state=value;
@@ -170,6 +212,7 @@ window.addEventListener('message',async ({data:m})=>{
    revision=m.revision;
    if(document.getElementById('stale').hidden)state('waiting');
    selection=m.className;
+   if(selection)document.getElementById('status').textContent=selection;
    api.setState({workspace:m.workspace,presentation:{className:m.className}});
  }
  if(m.type==='status' && m.revision===revision){
