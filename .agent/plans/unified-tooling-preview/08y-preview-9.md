@@ -15,11 +15,15 @@ number of rendered pixels while preserving layout and click targets.
 
 - [x] 2026-12-28 22:58 BRT. Verify clean candidate 31f6f9bc3f95d0fde28131c025be7617703b22a5,
   manual evidence and SDK. Create independent worktrees.
-- [ ] Reproduce and fix H2, I1, I2, G and H1 with focused tests.
-- [ ] Check group ownership, compact controls and explicit Refresh feedback.
+- [x] Reproduce and fix H2, I1, I2, G and H1 with focused tests.
+- [x] Check group ownership, compact controls and explicit Refresh feedback.
 - [ ] Build in private caches. Exercise both editors, compare visible output
   and timings, validate package consumers and prepare a private archive.
 - [ ] Stop before manual approval and publication.
+
+- [x] 2026-12-28 23:14 BRT. Build Java 23cce16351eb2e1ad057302d5c7083c04c3fdc7f,
+  VSIX ee17381cac7fbaf137b730603f572e2ce139d36f. Verify both CLI installs.
+  VS Code Server field9 passed 50 tests. Pending consumer and timing evidence.
 
 ## Context and Orientation
 
@@ -77,10 +81,21 @@ Keep the webview, loopback worker and SDK 7.3.0 contracts. Preserve the
 The SDK can report a thrown exception and still produce a frame. A request
 identifier alone cannot establish that the chosen component is visible.
 
+Preview 8 rendered the incomplete Poster as current in field8. In field9 the
+failed save retained the original pixel checksum with a blocking error and
+repair restored input. The workbench default for autoLockGroups replaced
+other editors' defaults in lock1. Guard1 preserved the full original map.
+
 ## Decision Log
 
 Keep separate worker and webview checks. Never infer an error from arbitrary
 application log text. Keep the editor group and workspace trust boundaries.
+
+Use a single lock attempt on first activation of a new dedicated group.
+Let the workbench restore its own state so explicit unlocks are respected.
+The SDK posts 200 or 201 for pointer input. Track movement for release
+coordinates without fabricating repeated press events. Consult the SDK
+thread for Container.started before presenting a fresh selection.
 
 ## Outcomes & Retrospective
 
