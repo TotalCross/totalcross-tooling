@@ -11,13 +11,14 @@ size limit.
 
 ## Checkpoint
 
-2026-12-29. Preview 10 local qualification in progress on codex/preview10.
-Read [08Z](../plans/unified-tooling-preview/08z-preview-10.md).
-Use $HOME/repos/totalcross-recovery-ab/preview10-evidence,
-including AGENT-2.md, the distribution/assembly10 manifest and logs/gates.
-The Java handoff, closed VSIX and SDK 7.3.0 FINAL=1 rehearsal are complete.
-Finish performance checks and the local kit before manual evaluation.
-Leave publication, signing, uploads, remote changes and Phase D suspended.
+2026-12-29. Preview 10 is at the manual evaluation gate, codex/preview10.
+Read [08Z](../evidence/unified-tooling-preview-08z.md) and the
+[plan](../plans/unified-tooling-preview/08z-preview-10.md).
+Use $HOME/repos/totalcross-recovery-ab/preview10-evidence/RESUME.md
+for the archive, isolated desktop launchers and agent 2 handoff.
+The closed VSIX passed both H2 tests and the local SDK 7.3.0 rehearsal
+passed with the pinned 46 files. Wait for human evaluation. Keep
+publication, signing, uploads, remote changes and Phase D suspended.
 
 ## Preview 9 checkpoint
 

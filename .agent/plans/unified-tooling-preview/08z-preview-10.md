@@ -14,12 +14,11 @@ the preview and the distribution. Stop for human review.
 
 - [x] 2026-12-29. Verify all 44 kit checksums and reproduce Preview 9.
 - [x] Fix Java and run unit, protocol and host regressions. Hand off the SHA.
-- [ ] Clean the universal extension and verify its behavior and timings.
-- [ ] Verify the exact assembly, examples, desktop profiles and local archive.
-
+- [x] Clean the universal extension and verify its behavior and timings.
+- [x] Verify the exact assembly, examples, desktop profiles and local archive.
 - [x] 2026-12-29 00:45 BRT. Verify closed VSIX, official gate, the
   isolated FINAL=1 exercise, XML interactions and all native controls.
-- [ ] Finish sequential performance comparisons and seal the evidence.
+- [x] Finish sequential performance comparisons and seal the evidence.
 
 ## Context and Orientation
 
@@ -81,6 +80,72 @@ desktop window was opened. Never include private inputs in review archives.
 
 ## Editorial Report
 
-Complete after the final verified milestone.
+### Editorial Summary
 
-Initial revision recording the negative controls and authorized scope.
+Preview 10 shows a real initialization error when a component inherits
+its failing method. The message names the defining source file. Fixing
+the failing condition restores the postcard automatically.
+
+### Original Plan versus Actual Outcome
+
+The plan called for one corrected CLI across the distribution and VSIX.
+The isolated distribution agent ran the existing central scripts locally.
+The maintainer received the handoff for agent 2. Reproduction by that
+separate session is still unconfirmed.
+
+### What Changed
+
+Java a3ae1f4 scopes failure attribution by loaded hierarchy and loader.
+Extension 3b50757 pins the CLI and cleans the universal staging tree.
+08R 458ec8d identifies the pre-release files.
+
+### Decisions and Trade-offs
+
+Keep SDK 7.3.0 and replace the worker on resize. State preservation via
+the newer SDK stays outside this iteration. Retain the current host,
+protocol and compilation path.
+
+### Unexpected Problems and Discoveries
+
+A resized XML test started in the wrong profile. Starting the worker at
+the requested size restored expected geometry. The prior long selection
+spikes did not recur. Three smaller outliers warrant monitoring.
+
+### Validation and Measurable Results
+
+Run bash h2 review-h2 "$V" from E with the VSIX path in V. Protocol
+results moved from 3/6 to 6/6 and host results from 1/2 to 2/2.
+Ten consumers, 32 package rows and five ARM64 runs passed. All 400 P10
+measured selections landed below 80 ms in the headless comparison.
+The hidden worker still generated frames.
+
+### Useful Evidence and Examples
+
+See .agent/evidence/unified-tooling-preview-08z.md, E/paired.json,
+E/metrics.json and E/inherited10. In field-notes, set FAIL_ON_START
+in InheritedPoster.java to true and save to see FailBase.java:24.
+
+### Limitations, Remaining Work, and Open Questions
+
+Native human checks, issuer disposition and later 7.3.1 requalification
+remain pending. Investigate uppercase typing and hidden CPU separately.
+The manifest is a candidate until reviewed.
+
+### Possible Article Angles
+
+Explain how an inherited callback escaped attribution and why the same
+class name can represent two revisions in a running application.
+
+### Suggested Narrative
+
+Start with the missing stamp. Follow the SDK trace back to the base
+class, then demonstrate the error and repair on the closed package.
+
+### Claims Requiring Human Review
+
+Confirm desktop behavior and review the frozen candidate. Do not infer
+physical frame rates, device readiness or publication approval from this
+local rehearsal.
+
+Revision of December 29, 2026. Record the technical evaluation and stop
+before manual acceptance. See E/RESUME.md for the verified archive digest.
