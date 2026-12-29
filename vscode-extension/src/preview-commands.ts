@@ -61,7 +61,7 @@ class Session {
     constructor(readonly folder: vscode.WorkspaceFolder, readonly panel: vscode.WebviewPanel,
                 private readonly jar: string, private readonly log: vscode.OutputChannel) {
         this.view = new PreviewView(panel, m => {
-            if (m.command === 'refresh') void this.refresh();
+            if (m.command === 'refresh') void this.refresh(undefined, false, true);
             if (m.command === 'build') void this.build();
             if (m.command === 'pointer') this.current?.control(Kind.Pointer, m.values);
             if (m.command === 'key') this.current?.control(Kind.Key, m.values);
@@ -128,12 +128,12 @@ class Session {
         this.log.appendLine('Java model ready. Outputs ' + model.outputs.join(', '));
     }
 
-    refresh(target?: string, reset = false): Promise<void> {
+    refresh(target?: string, reset = false, manual = false): Promise<void> {
         if (this.closed) return Promise.resolve();
         if (target) this.target = target;
         if (reset) this.refreshModel = true;
         const id = ++this.revision;
-        this.view.begin(id, this.folder.uri.toString(), this.target);
+        this.view.begin(id, this.folder.uri.toString(), this.target, manual);
         this.queued = async () => {
             try {
                 const replace = this.refreshModel || !this.model;
@@ -143,7 +143,7 @@ class Session {
                 }
                 const model = this.model, name = this.target;
                 if (!model || this.revision !== id) return;
-                this.view.begin(id, this.folder.uri.toString(), name);
+                this.view.begin(id, this.folder.uri.toString(), name, manual);
                 await checkOutput(model, name);
                 if (this.revision !== id) return;
                 // A failed or superseded replacement leaves the old worker on its old profile.
@@ -292,7 +292,7 @@ export class PreviewManager {
         return this.closing;
     }
 
-    refresh(): Promise<void> { return this.session?.refresh() ?? this.start(); }
+    refresh(): Promise<void> { return this.session?.refresh(undefined, false, true) ?? this.start(); }
     async build(): Promise<void> { if (!this.session) await this.start(); await this.session?.build(); }
 
     async configure(select: boolean): Promise<void> {

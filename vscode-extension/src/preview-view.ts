@@ -39,7 +39,7 @@ function png(frame: Pixels): string {
 export class PreviewView implements vscode.Disposable {
     private revision = 0;
     private latest?: Pixels;
-    private intent?: {type: string; revision: number; workspace: string; className: string};
+    private intent?: {type: string; revision: number; workspace: string; className: string; manual: boolean};
     private rejected = -1;
     private serial = 0;
     private busy?: number;
@@ -76,7 +76,7 @@ export class PreviewView implements vscode.Disposable {
         web.html = html();
     }
 
-    begin(revision: number, workspace: string, className: string): void {
+    begin(revision: number, workspace: string, className: string, manual = false): void {
         if (revision < this.revision) return;
         if (revision !== this.revision) {
             this.problem = undefined;
@@ -84,7 +84,7 @@ export class PreviewView implements vscode.Disposable {
         }
         this.revision = revision;
         this.latest = undefined;
-        this.intent = {type: 'intent', revision, workspace, className};
+        this.intent = {type: 'intent', revision, workspace, className, manual};
         if (this.ready) void this.panel.webview.postMessage(this.intent);
     }
 
@@ -147,6 +147,8 @@ button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:
 #stale{display:none;padding:8px 12px;color:var(--vscode-inputValidation-errorForeground,var(--vscode-foreground));background:var(--vscode-inputValidation-errorBackground);border-block:1px solid var(--vscode-inputValidation-errorBorder);font:var(--vscode-font-size) var(--vscode-font-family)}
 #stale[hidden]{display:none}#stale:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #stale strong{font-weight:600}#detail{flex-basis:100%;overflow-wrap:anywhere;white-space:pre-wrap}
+#feedback{position:absolute;right:8px;top:6px;pointer-events:none;z-index:1}
+#feedback:not(:empty){padding:4px 8px;border-radius:4px;background:var(--vscode-badge-background);color:var(--vscode-badge-foreground);box-shadow:0 1px 4px var(--vscode-widget-shadow)}
 #stage{position:relative}canvas{display:block;margin:0 auto;max-width:100%;height:auto;touch-action:none}
 body[data-state="error"] canvas{filter:grayscale(.45) brightness(.68)}
 body:not([data-state="current"]) #stage{pointer-events:none}
@@ -162,10 +164,13 @@ ${tool('more', 'More actions', 'M5 12h.5 M12 12h.5 M19 12h.5', 'aria-controls="a
 <button id="openConfig">Preview configuration</button><button id="selectMain">Select MainWindow</button>
 </div></header>
 <div id="stale" role="alert" aria-live="assertive" hidden><strong></strong><div id="detail"></div><span>Showing the last successful preview.</span><button id="problems">Show Problems</button></div>
-<div id="stage"><canvas width="1" height="1" id="frame" tabindex="0" aria-label="TotalCross Live Preview"></canvas></div>
+<div id="stage"><span id="feedback" role="status" aria-live="polite"></span><canvas width="1" height="1" id="frame" tabindex="0" aria-label="TotalCross Live Preview"></canvas></div>
 <script nonce="${nonce}">
 const api=acquireVsCodeApi(), canvas=document.getElementById('frame'), ctx=canvas.getContext('2d');
 let revision=0, rejected=-1, selection='';
+const feedback=document.getElementById('feedback');
+let manual=false, feedbackTimer;
+function clearFeedback(){clearTimeout(feedbackTimer);feedback.textContent='';}
 const pointers=new Map();
 const more=document.getElementById('more'), actions=document.getElementById('actions');
 function menu(open,restore=false){
@@ -209,6 +214,8 @@ function releaseInput(){for(const code of held)key(code,false,0);held.clear();fo
 window.addEventListener('message',async ({data:m})=>{
  if(m.type==='release-input')releaseInput();
  if(m.type==='intent' && m.revision>=revision){
+   clearFeedback();
+   manual=m.manual;
    revision=m.revision;
    if(document.getElementById('stale').hidden)state('waiting');
    selection=m.className;
@@ -219,6 +226,7 @@ window.addEventListener('message',async ({data:m})=>{
    document.getElementById('status').textContent=m.problem?selection||'TotalCross':m.text;
    if(m.problem){
      document.getElementById('detail').textContent=m.text;
+     clearFeedback();
      rejected=revision;
      state(canvas.dataset.generation?'error':'unavailable',m.problem);
    }
@@ -237,6 +245,11 @@ window.addEventListener('message',async ({data:m})=>{
    canvas.dataset.generation=String(revision);
    canvas.dataset.format=m.png?'png':'rgba';
    state('current');
+   if(manual){
+     manual=false;
+     feedback.textContent='Refreshed';
+     feedbackTimer=setTimeout(clearFeedback,1500);
+   }
  }finally{api.postMessage(ack);}
 });
 function point(e,down){
