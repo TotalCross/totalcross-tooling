@@ -25,7 +25,7 @@
       "publisher": "TotalCross",
       "name": "vscode-totalcross",
       "prerelease": true,
-      "iteration": 8,
+      "iteration": 9,
       "reservedStable": "0.2.0",
       "compatibleTooling": [
         "3.0.0-beta.1"
@@ -35,12 +35,12 @@
   },
   "commits": {
     "totalcross": null,
-    "totalcrossTooling": "fc5fb82234be9fc40748a908679f5e360f8f4cbd",
-    "baseTooling": "21e34201e09f3bfbe757a7f110e9dbaed025f6cf",
-    "javaArtifacts": "2af2b938f25223d5f7c25d5e9e813d40afbf4597"
+    "totalcrossTooling": "ee17381cac7fbaf137b730603f572e2ce139d36f",
+    "baseTooling": "31f6f9bc3f95d0fde28131c025be7617703b22a5",
+    "javaArtifacts": "23cce16351eb2e1ad057302d5c7083c04c3fdc7f"
   },
   "branches": {
-    "totalcrossTooling": "release/3.0.0-beta.1-phase-c2"
+    "totalcrossTooling": "codex/preview9"
   },
   "schemas": {
     "protocol": 1,
@@ -70,10 +70,10 @@
     "com.totalcross.tooling:preview-host:3.0.0-beta.1:javadoc": "c769220c6a3e7b61ec5526d778b5ac0264cbde16a4a5072ba91dfd6c421530a1",
     "com.totalcross.tooling:preview-host:3.0.0-beta.1:sources": "6ca5fc39ca98e330d0de9153bb9501f3cb06bdd59a023fe4c2fe21e995d3ec49",
     "com.totalcross.tooling:preview-host:3.0.0-beta.1": "4941aed26104255e173b1d48be8736ee170e13c3900ea5f2ed95bee2957980c9",
-    "com.totalcross.tooling:preview-worker:3.0.0-beta.1:javadoc": "0b30a0051c15a9fe7bf3546acfc2ed6fdd2a695e01b77b262ad2e269cc282072",
-    "com.totalcross.tooling:preview-worker:3.0.0-beta.1:sources": "1776248d23a6a3f2df18cfa2fe35a73f8a655c4a130d00c625335f044a38be18",
-    "com.totalcross.tooling:preview-worker:3.0.0-beta.1": "d685a9353f4e436b67ee0717c9485a1c00a4dd758f9407154a04a6ea2a1561fa",
-    "com.totalcross.tooling:tooling-cli:3.0.0-beta.1:all": "07280791cbd62c649c3eb64ce30786a19b45d1f17845434bd1ba67d2ec00bb1c",
+    "com.totalcross.tooling:preview-worker:3.0.0-beta.1:javadoc": "4795ee70feb893b7a363e010f613831342ef52e1b6e0d3349d65c3435ef2e05a",
+    "com.totalcross.tooling:preview-worker:3.0.0-beta.1:sources": "8dd3c2bd2d085be40bbda0328736cf46134d60b8aaa3d6d0d8432f004883e3ce",
+    "com.totalcross.tooling:preview-worker:3.0.0-beta.1": "5d15db4512376a0074ffe602d197e9145123956833f4f8a13627398f3982c56e",
+    "com.totalcross.tooling:tooling-cli:3.0.0-beta.1:all": "5d5c04738379c442ba15bbc50cdcec57bbd61b2b711214b37bb30864eefe2a29",
     "com.totalcross.tooling:tooling-cli:3.0.0-beta.1:javadoc": "6098972846d42e7e901c8412ad95fb750718e1870941bf8b0613f0268699d41a",
     "com.totalcross.tooling:tooling-cli:3.0.0-beta.1:sources": "ee682497987bd9bf934a3ba0852624a3b3fd4d25df6896d5806e88d3da35217f",
     "com.totalcross.tooling:tooling-cli:3.0.0-beta.1": "c240390e9bd81e371d8bf8dd30e5fb3af4c6efcc3bdfc76e9e7c11903a89783b",
@@ -89,13 +89,13 @@
     "com.totalcross:totalcross-gradle-plugin:3.0.0-beta.1:javadoc": "75cee0dbb88b1c37c39a86bd7ca07ab46bea04ace02655554d6503393771f34f",
     "com.totalcross:totalcross-gradle-plugin:3.0.0-beta.1:sources": "1a4733f1fa03bda02146254fd9d3840e65e22c84f0770ca1411bbaef26e50d0d",
     "com.totalcross:totalcross-gradle-plugin:3.0.0-beta.1": "368aa6e1d763fecc833f6498d0226b1bc8157d761673f27f5dee8d6f40a64089",
-    "com.totalcross:totalcross-maven-plugin:3.0.0-beta.1:javadoc": "843b3fb9e856bcf5c9adb564662551f7e0ebb18b0f8aa368b56092a3b3942e47",
-    "com.totalcross:totalcross-maven-plugin:3.0.0-beta.1:sources": "80008aee55c81c00b79f95ec948a1ea22e31910d611bf3b42a527b6ec1d67064",
-    "com.totalcross:totalcross-maven-plugin:3.0.0-beta.1": "edec05d77aafad09215ab6bba7b9d4067de11d31ca82c7653b528b11e6db1a38",
+    "com.totalcross:totalcross-maven-plugin:3.0.0-beta.1:javadoc": "116cc13753cbf5dbff17f24d8bcef88db3e7a94c2caa3951b5ee407893f7db44",
+    "com.totalcross:totalcross-maven-plugin:3.0.0-beta.1:sources": "082472bbcd9de0e635c12fb5f849ac8a6117bd433de06bb0f78b832c7709eaad",
+    "com.totalcross:totalcross-maven-plugin:3.0.0-beta.1": "f92bd707405e28fc22e2273bae51e985e9b8aa959d7ce4c53acd87f879d3046a",
     "com.totalcross:totalcross-sdk:7.3.0": "c742dfb2093c57a99ca3adc126077883d98b71809acdad4e7f920c2a0fa08bc6",
     "com.totalcross:totalcross-annotations:1.0.0": "86810c4e64e8ff677e2a2db7131528c85dabd59883cf459f226e551c9ee9ebe4",
-    "vscode-totalcross/companion/totalcross-tooling.jar:3.0.0-beta.1": "07280791cbd62c649c3eb64ce30786a19b45d1f17845434bd1ba67d2ec00bb1c",
-    "vscode-totalcross/totalcross-vscode-0.1.0-preview.8.vsix:0.1.0": "5fd1af311cd9f5025281142f3b61bdc303107320279dbcbfeb400c43b503ad13"
+    "vscode-totalcross/companion/totalcross-tooling.jar:3.0.0-beta.1": "5d5c04738379c442ba15bbc50cdcec57bbd61b2b711214b37bb30864eefe2a29",
+    "vscode-totalcross/totalcross-vscode-0.1.0-preview.9.vsix:0.1.0": "e26df511d0ed3eed88d5d0285d40e4c020e6cb226f19139291cabda0604b38c5"
   },
   "externalDependencies": {
     "com.totalcross:totalcross-annotations:1.0.0": {
@@ -107,7 +107,7 @@
   "publication": {
     "staging": "Ten local components only. Maven revision and tooling.version resolved in the staged POM. No signatures or upload.",
     "public": "Approval, final SDK matrix, credential disposition and signing pending.",
-    "cleanRoom": "Maven 3.9.9 with isolated caches. Gradle 9.6.1 with a private user home. See 08X.",
+    "cleanRoom": "Maven 3.9.9 with isolated caches. Gradle 9.6.1 with a private user home. See 08Y.",
     "future": "Validate the same ten binaries against 7.3.1. Separate approval required for the twelve-component bundle with SDK and KnowCodeXML. Exclude VSIX and full SDK distribution."
   },
   "stagedFiles": {
@@ -118,12 +118,12 @@
     "com/totalcross/tooling/preview-host/3.0.0-beta.1/preview-host-3.0.0-beta.1.jar": "4941aed26104255e173b1d48be8736ee170e13c3900ea5f2ed95bee2957980c9",
     "com/totalcross/tooling/preview-host/3.0.0-beta.1/preview-host-3.0.0-beta.1.module": "c90db1a11d8a040d993b06d625c5701e8a7075da1a7e0295b5b8f6ba582ca79d",
     "com/totalcross/tooling/preview-host/3.0.0-beta.1/preview-host-3.0.0-beta.1.pom": "aec5ffe244694a62288c025eb40488595ea6ea559f694f22068dee593421ccb0",
-    "com/totalcross/tooling/preview-worker/3.0.0-beta.1/preview-worker-3.0.0-beta.1-javadoc.jar": "0b30a0051c15a9fe7bf3546acfc2ed6fdd2a695e01b77b262ad2e269cc282072",
-    "com/totalcross/tooling/preview-worker/3.0.0-beta.1/preview-worker-3.0.0-beta.1-sources.jar": "1776248d23a6a3f2df18cfa2fe35a73f8a655c4a130d00c625335f044a38be18",
-    "com/totalcross/tooling/preview-worker/3.0.0-beta.1/preview-worker-3.0.0-beta.1.jar": "d685a9353f4e436b67ee0717c9485a1c00a4dd758f9407154a04a6ea2a1561fa",
-    "com/totalcross/tooling/preview-worker/3.0.0-beta.1/preview-worker-3.0.0-beta.1.module": "46af50e8c35d0b1e62f4d4abfd71e13c49fe614ef6651f8660208e920c11d4a5",
+    "com/totalcross/tooling/preview-worker/3.0.0-beta.1/preview-worker-3.0.0-beta.1-javadoc.jar": "4795ee70feb893b7a363e010f613831342ef52e1b6e0d3349d65c3435ef2e05a",
+    "com/totalcross/tooling/preview-worker/3.0.0-beta.1/preview-worker-3.0.0-beta.1-sources.jar": "8dd3c2bd2d085be40bbda0328736cf46134d60b8aaa3d6d0d8432f004883e3ce",
+    "com/totalcross/tooling/preview-worker/3.0.0-beta.1/preview-worker-3.0.0-beta.1.jar": "5d15db4512376a0074ffe602d197e9145123956833f4f8a13627398f3982c56e",
+    "com/totalcross/tooling/preview-worker/3.0.0-beta.1/preview-worker-3.0.0-beta.1.module": "68f38b13e884e693cf0ba9c910118ab45bf44f1d3d2b423a297a9aac37dea9e9",
     "com/totalcross/tooling/preview-worker/3.0.0-beta.1/preview-worker-3.0.0-beta.1.pom": "ff9a440dfe2a57a348021cbefd56a0846af9a4ab3dec52a65a6ba3efc0f02513",
-    "com/totalcross/tooling/tooling-cli/3.0.0-beta.1/tooling-cli-3.0.0-beta.1-all.jar": "07280791cbd62c649c3eb64ce30786a19b45d1f17845434bd1ba67d2ec00bb1c",
+    "com/totalcross/tooling/tooling-cli/3.0.0-beta.1/tooling-cli-3.0.0-beta.1-all.jar": "5d5c04738379c442ba15bbc50cdcec57bbd61b2b711214b37bb30864eefe2a29",
     "com/totalcross/tooling/tooling-cli/3.0.0-beta.1/tooling-cli-3.0.0-beta.1-javadoc.jar": "6098972846d42e7e901c8412ad95fb750718e1870941bf8b0613f0268699d41a",
     "com/totalcross/tooling/tooling-cli/3.0.0-beta.1/tooling-cli-3.0.0-beta.1-sources.jar": "ee682497987bd9bf934a3ba0852624a3b3fd4d25df6896d5806e88d3da35217f",
     "com/totalcross/tooling/tooling-cli/3.0.0-beta.1/tooling-cli-3.0.0-beta.1.jar": "c240390e9bd81e371d8bf8dd30e5fb3af4c6efcc3bdfc76e9e7c11903a89783b",
@@ -149,9 +149,9 @@
     "com/totalcross/totalcross-gradle-plugin/3.0.0-beta.1/totalcross-gradle-plugin-3.0.0-beta.1.jar": "368aa6e1d763fecc833f6498d0226b1bc8157d761673f27f5dee8d6f40a64089",
     "com/totalcross/totalcross-gradle-plugin/3.0.0-beta.1/totalcross-gradle-plugin-3.0.0-beta.1.module": "902a8d27c1b63ab5288234e7eb68fa92c15e95c4faf4c4ce488e16107e5b1400",
     "com/totalcross/totalcross-gradle-plugin/3.0.0-beta.1/totalcross-gradle-plugin-3.0.0-beta.1.pom": "e13f4e6c9e64ecc2638addc61e7b2aa8e25b1fae5177fe3106b6ea3c491ffe99",
-    "com/totalcross/totalcross-maven-plugin/3.0.0-beta.1/totalcross-maven-plugin-3.0.0-beta.1-javadoc.jar": "843b3fb9e856bcf5c9adb564662551f7e0ebb18b0f8aa368b56092a3b3942e47",
-    "com/totalcross/totalcross-maven-plugin/3.0.0-beta.1/totalcross-maven-plugin-3.0.0-beta.1-sources.jar": "80008aee55c81c00b79f95ec948a1ea22e31910d611bf3b42a527b6ec1d67064",
-    "com/totalcross/totalcross-maven-plugin/3.0.0-beta.1/totalcross-maven-plugin-3.0.0-beta.1.jar": "edec05d77aafad09215ab6bba7b9d4067de11d31ca82c7653b528b11e6db1a38",
+    "com/totalcross/totalcross-maven-plugin/3.0.0-beta.1/totalcross-maven-plugin-3.0.0-beta.1-javadoc.jar": "116cc13753cbf5dbff17f24d8bcef88db3e7a94c2caa3951b5ee407893f7db44",
+    "com/totalcross/totalcross-maven-plugin/3.0.0-beta.1/totalcross-maven-plugin-3.0.0-beta.1-sources.jar": "082472bbcd9de0e635c12fb5f849ac8a6117bd433de06bb0f78b832c7709eaad",
+    "com/totalcross/totalcross-maven-plugin/3.0.0-beta.1/totalcross-maven-plugin-3.0.0-beta.1.jar": "f92bd707405e28fc22e2273bae51e985e9b8aa959d7ce4c53acd87f879d3046a",
     "com/totalcross/totalcross-maven-plugin/3.0.0-beta.1/totalcross-maven-plugin-3.0.0-beta.1.pom": "5ba59bd22fa99922cf81c6694ffe5488d8983f02a4c31ab471ca078f7889a2dd"
   },
   "components": [
