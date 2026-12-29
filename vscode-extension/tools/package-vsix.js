@@ -52,6 +52,10 @@ async function copyRuntimePackage(name, sourceRoot, extensionRoot, copied) {
 async function buildCompanion(extensionRoot) {
     const version = require('../package.json').contributes.configuration.properties['totalcross.gradlePluginVersion'].default;
     let source = process.env.TOTALCROSS_COMPANION_JAR;
+    const expected = process.env.TOTALCROSS_COMPANION_SHA256;
+    if (expected !== undefined && (!source || !/^[a-f0-9]{64}$/.test(expected))) {
+        throw new Error('A pinned companion requires an explicit JAR and a lowercase SHA-256.');
+    }
     if (!source) {
         const wrapper = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
         execFileSync(wrapper, ['--max-workers=2', ':tooling-cli:fatJar'], {cwd: TOOLING_ROOT, stdio: 'inherit'});
@@ -64,7 +68,10 @@ async function buildCompanion(extensionRoot) {
     }
     const target = path.join(extensionRoot, 'companion', 'totalcross-tooling.jar');
     await copy(source, target);
-    const sha256 = crypto.createHash('sha256').update(await fs.readFile(source)).digest('hex');
+    const sha256 = crypto.createHash('sha256').update(await fs.readFile(target)).digest('hex');
+    if (expected !== undefined && sha256 !== expected) {
+        throw new Error('The staged companion differs from the pinned distribution CLI.');
+    }
     await fs.writeFile(path.join(extensionRoot, 'companion', 'totalcross-tooling.sha256'), `${sha256}  totalcross-tooling.jar\n`);
 }
 
@@ -81,6 +88,13 @@ async function pruneDependencyTests(root) {
         }
     }
     await visit(root);
+    // The universal VSIX uses ssh2's JavaScript fallbacks on every platform.
+    // Remove only local node-gyp outputs from the private staging copy.
+    for (const dir of ['cpu-features/build', 'ssh2/lib/protocol/crypto/build']) {
+        await fs.rm(path.join(root, dir), {recursive: true, force: true});
+    }
+    // Deployment uses password/keyboard authentication and never invokes Windows Pageant.
+    await fs.rm(path.join(root, 'ssh2/util/pagent.exe'), {force: true});
     // Build-time test inputs only. Keep runtime modules and third-party notices.
     for (const file of [
         'cpu-features/deps/cpu_features/cmake/googletest.CMakeLists.txt.in',
