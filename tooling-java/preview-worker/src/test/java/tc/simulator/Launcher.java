@@ -35,7 +35,12 @@ public final class Launcher {
   public void updateScreen() { present(); }
 
   public static final class EventLoop {
-    public boolean invoke(Runnable task, long timeoutMillis) { task.run(); return true; }
+    private int polls;
+    public boolean invoke(Runnable task, long timeoutMillis) {
+      if (++polls == 2) MainWindow.completeStartup();
+      task.run();
+      return true;
+    }
   }
 
   private void present() { sink.present(new PreviewFrame()); }

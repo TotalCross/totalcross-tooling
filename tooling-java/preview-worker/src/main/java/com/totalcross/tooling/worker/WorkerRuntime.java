@@ -11,6 +11,7 @@ public interface WorkerRuntime extends AutoCloseable {
   void pointer(int x, int y, int button, boolean pressed);
   void key(int keyCode, boolean pressed, int modifiers);
   void show(String className);
+  default void eventLoopFailure(Throwable failure) { }
   @Override void close();
 
   @FunctionalInterface

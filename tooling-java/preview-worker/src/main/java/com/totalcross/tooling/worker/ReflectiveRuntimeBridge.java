@@ -31,6 +31,7 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
   private boolean streaming;
   private Thread fenceThread;
   private FrameData fencedFrame;
+  private volatile Throwable eventLoopFailure;
 
   public ReflectiveRuntimeBridge(ClassLoader applicationLoader) {
     this.parentLoader = applicationLoader.getParent();
@@ -43,6 +44,7 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
   public void start(String mainClass, String[] args, FrameSink sink) {
     try {
       this.frameSink = sink;
+      eventLoopFailure = null;
       if (session == null && applicationLoader instanceof PreviewApplicationClassLoader) {
         applicationLoader = new PreviewApplicationClassLoader(applicationPaths, parentLoader);
       }
@@ -60,6 +62,7 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
       try { publicShow = session.getClass().getMethod("show", String.class); }
       catch (NoSuchMethodException absent) { publicShow = null; }
       bindSimulator();
+      awaitMainWindowReady();
       renderFence();
     } catch (ReflectiveOperationException e) {
       throw commandFailure("unable to start TotalCross preview session", e);
@@ -116,6 +119,7 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
 
   public void show(String className) {
     if (session == null) throw new IllegalStateException("preview session has not started");
+    eventLoopFailure = null;
     synchronized (fenceMonitor) { streaming = false; }
     if (publicShow != null) {
       try {
@@ -167,6 +171,11 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
     }
   }
 
+  @Override
+  public void eventLoopFailure(Throwable failure) {
+    eventLoopFailure = failure;
+  }
+
   private ClassLoader newApplicationLoader() {
     if (applicationPaths.length == 0) return applicationLoader;
     java.net.URL[] roots = java.util.Arrays.stream(applicationPaths)
@@ -206,7 +215,40 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
     if (!invokeLoop.trySetAccessible()) throw new IllegalAccessException("SDK event loop fence is inaccessible");
   }
 
+  // SDK 7.3.0 schedules initUI on a timer. A rendered App shell can precede it.
+  // Read Container.started on the SDK thread. Back off only while it is false.
+  private void awaitMainWindowReady() throws ReflectiveOperationException {
+    Method current = Class.forName("totalcross.ui.MainWindow", false, applicationLoader).getMethod("getMainWindow");
+    Field started = findField(current.getDeclaringClass(), "started");
+    if (!started.trySetAccessible()) throw new IllegalAccessException("SDK MainWindow readiness is inaccessible");
+    var ready = new java.util.concurrent.atomic.AtomicBoolean();
+    Runnable check = () -> {
+      try {
+        Object window = current.invoke(null);
+        ready.set(window != null && started.getBoolean(window));
+      } catch (ReflectiveOperationException failure) {
+        throw commandFailure("could not inspect SDK MainWindow readiness", failure);
+      }
+    };
+    long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(12);
+    long backoff = 100_000;
+    while (true) {
+      throwIfEventLoopFailed();
+      long remaining = deadline - System.nanoTime();
+      if (remaining <= 0 || !Boolean.TRUE.equals(invokeLoop.invoke(eventLoop, check,
+          Math.max(1L, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remaining))))) {
+        throw new IllegalStateException("SDK MainWindow initUI did not become ready");
+      }
+      throwIfEventLoopFailed();
+      if (ready.get()) return;
+      if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("SDK startup interrupted");
+      java.util.concurrent.locks.LockSupport.parkNanos(backoff);
+      backoff = Math.min(5_000_000, backoff * 2);
+    }
+  }
+
   private void renderFence() throws ReflectiveOperationException {
+    throwIfEventLoopFailed();
     Runnable render = () -> {
       synchronized (fenceMonitor) {
         fencedFrame = null;
@@ -223,12 +265,29 @@ public final class ReflectiveRuntimeBridge implements WorkerRuntime {
       }
     };
     Object completed = invokeLoop.invoke(eventLoop, render, 10000L);
+    throwIfEventLoopFailed();
     if (!Boolean.TRUE.equals(completed)) throw new IllegalStateException("SDK render fence timed out");
     FrameData frame;
     synchronized (fenceMonitor) { frame = fencedFrame; fencedFrame = null; }
     if (frame == null) throw new IllegalStateException("SDK render fence produced no frame");
     frameSink.accept(frame);
     synchronized (fenceMonitor) { streaming = true; }
+  }
+
+  private void throwIfEventLoopFailed() {
+    Throwable failure = eventLoopFailure;
+    if (failure == null) return;
+    StackTraceElement source = null;
+    for (StackTraceElement frame : failure.getStackTrace()) {
+      if (!frame.getClassName().startsWith("tc.simulator.EventLoop")) {
+        source = frame;
+        break;
+      }
+    }
+    String location = source == null ? "" : " at " + source;
+    String detail = failure.getMessage();
+    throw new IllegalStateException("SDK event loop failed" + location
+        + (detail == null || detail.isBlank() ? "" : ": " + detail), failure);
   }
 
   private static Field findField(Class<?> type, String name) throws NoSuchFieldException {

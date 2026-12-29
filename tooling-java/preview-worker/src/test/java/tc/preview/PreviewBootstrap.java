@@ -15,6 +15,7 @@ public final class PreviewBootstrap {
   private PreviewBootstrap() { }
 
   public static Object start(String mainClass, String[] args, ClassLoader loader, PreviewFrameSink sink) {
+    new previewfixture.PreviewMainWindow();
     if (mainClass.equals("future")) return new FutureSession(sink);
     return new tc.preview.internal.SimulatorPreviewSession(sink);
   }

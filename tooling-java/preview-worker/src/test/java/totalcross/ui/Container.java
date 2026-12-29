@@ -2,4 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package totalcross.ui;
 
-public class Container extends Control { }
+public class Container extends Control {
+  protected boolean started = true;
+}

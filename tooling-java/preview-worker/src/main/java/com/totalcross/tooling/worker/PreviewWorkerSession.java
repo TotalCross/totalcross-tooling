@@ -25,6 +25,7 @@ public final class PreviewWorkerSession implements AutoCloseable {
   private volatile boolean transitioning;
   private volatile boolean closed;
   private final ProtocolCodec.FrameWriter frameWriter = new ProtocolCodec.FrameWriter();
+  private volatile String expectedFailureClass = "";
 
   public PreviewWorkerSession(Socket socket, String token, WorkerRuntime runtime) throws IOException {
     this.socket = socket;
@@ -42,7 +43,7 @@ public final class PreviewWorkerSession implements AutoCloseable {
     Thread sender = new Thread(this::streamFrames, "totalcross-preview-frames");
     sender.setDaemon(true);
     sender.start();
-    try {
+    try (var signal = new SdkEventLoopFailureSignal(this::onSdkEventLoopFailure)) {
       ProtocolMessage message;
       while ((message = ProtocolCodec.read(input, largeFrames)) != null) {
         dispatch(message);
@@ -62,6 +63,7 @@ public final class PreviewWorkerSession implements AutoCloseable {
         case START -> {
           String[] values = text(message).split("\\n", -1);
           beginGeneration(message);
+          expectedFailureClass = values[0];
           send(MessageType.READY, message.requestId(), new byte[0]);
           runtime.start(values[0], java.util.Arrays.copyOfRange(values, 1, values.length), this::sendFrame);
         }
@@ -81,6 +83,7 @@ public final class PreviewWorkerSession implements AutoCloseable {
         case SHOW -> {
           long previousFrames = frameCount();
           beginGeneration(message);
+          expectedFailureClass = text(message);
           runtime.show(text(message));
           awaitFrameAfter(previousFrames, "selected component");
           send(MessageType.SHOW_READY, message.requestId(), new byte[0]);
@@ -91,6 +94,7 @@ public final class PreviewWorkerSession implements AutoCloseable {
           beginGeneration(message);
           runtime.close();
           String[] values = value.split("\\n", -1);
+          expectedFailureClass = values[0];
           runtime.start(values[0], java.util.Arrays.copyOfRange(values, 1, values.length), this::sendFrame);
           awaitFrameAfter(previousFrames, "reload");
           send(MessageType.RELOAD_READY, message.requestId(), new byte[0]);
@@ -106,6 +110,8 @@ public final class PreviewWorkerSession implements AutoCloseable {
       if (message.type() == MessageType.SHOW && (e instanceof RuntimeException || e instanceof LinkageError)) return;
       if (e instanceof Error error) throw error;
       throw new IOException("preview worker command failed", e);
+    } finally {
+      expectedFailureClass = "";
     }
   }
 
@@ -151,6 +157,20 @@ public final class PreviewWorkerSession implements AutoCloseable {
         frameMonitor.notifyAll();
       }
     } catch (IOException e) { throw new UncheckedIOException(e); }
+  }
+
+  private void onSdkEventLoopFailure(Throwable failure) {
+    String expected = expectedFailureClass;
+    if (expected.isEmpty() || !mentionsClass(failure, expected)) return;
+    runtime.eventLoopFailure(failure);
+  }
+
+  private static boolean mentionsClass(Throwable failure, String className) {
+    String prefix = className + "$";
+    for (StackTraceElement frame : failure.getStackTrace()) {
+      if (frame.getClassName().equals(className) || frame.getClassName().startsWith(prefix)) return true;
+    }
+    return false;
   }
 
   private long frameCount() {
