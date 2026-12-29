@@ -11,10 +11,14 @@ size limit.
 
 ## Checkpoint
 
-2026-12-28. Preview 9 local checks in progress on codex/preview9 under
-$HOME/repos/totalcross-recovery-ab/preview9. Follow
-[08Y](../plans/unified-tooling-preview/08y-preview-9.md). Private run
-artifacts live in ../preview9-evidence. Preserve all prior candidates.
+2026-12-28. Stopped at local Preview 9 evaluation. Worktree
+$HOME/repos/totalcross-recovery-ab/preview9 on codex/preview9.
+Read [08Y](../plans/unified-tooling-preview/08y-preview-9.md) and
+[results](../evidence/unified-tooling-preview-08y.md). Java 23cce16,
+extension ee17381, 08R bedefa6. From the worktree see
+../preview9-evidence/RESUME.md and kit/totalcross-vscode-0.1.0-preview.9.md
+under the evidence directory. The next step is the maintainer's six manual
+checks in a dedicated desktop profile. Preserve all earlier candidates.
 No publication, remote operations or Phase D.
 
 ## Preview 8 checkpoint

@@ -17,13 +17,16 @@ number of rendered pixels while preserving layout and click targets.
   manual evidence and SDK. Create independent worktrees.
 - [x] Reproduce and fix H2, I1, I2, G and H1 with focused tests.
 - [x] Check group ownership, compact controls and explicit Refresh feedback.
-- [ ] Build in private caches. Exercise both editors, compare visible output
+- [x] Build in private caches. Exercise both editors, compare visible output
   and timings, validate package consumers and prepare a private archive.
-- [ ] Stop before manual approval and publication.
+- [x] Stop before manual approval and publication.
 
 - [x] 2026-12-28 23:14 BRT. Build Java 23cce16351eb2e1ad057302d5c7083c04c3fdc7f,
   VSIX ee17381cac7fbaf137b730603f572e2ce139d36f. Verify both CLI installs.
-  VS Code Server field9 passed 50 tests. Pending consumer and timing evidence.
+  VS Code Server field9 passed 50 tests. Started consumer and timing checks.
+
+- [x] 2026-12-28 23:30 BRT. Verified packaged examples, the offline library
+  matrix, paired measurements and the 08R manifest at bedefa6.
 
 ## Context and Orientation
 
@@ -99,10 +102,81 @@ thread for Container.started before presenting a fresh selection.
 
 ## Outcomes & Retrospective
 
-Pending local verification. Manual approval remains with the maintainer.
+The five regressions and three interface changes are ready for local
+review. Use the six checks in the kit guide on one channel at a time.
+Keep the same build hashes for any later SDK comparison. The new group
+lock deliberately leaves ambiguous restoration to the workbench.
+For the baseline, exact revisions, timings, limitations and lab commands
+see .agent/evidence/unified-tooling-preview-08y.md.
 
 ## Editorial Report
 
-Pending the final comparison and recorded limitations.
+### Editorial Summary
 
-Initial revision after the maintainer approved Preview 9.
+A broken postcard made the stamp vanish while the editor still suggested
+success. Developers now get location, cause and a visibly stale postcard
+until saving a repair. This is a private candidate awaiting desktop review.
+
+### Original Plan versus Actual Outcome
+
+All five failure cases have regression evidence and the editor keeps a
+compact toolbar and Refresh acknowledgement. Automatic locking applies to
+a new dedicated group at first activation. Restoring an existing group is
+left to VS Code to respect the user's preferences.
+
+### What Changed
+
+Java commit 23cce16 gated rendering on SDK readiness and failure reporting.
+Editor commits 7aba75f and e750b40 handled action routing and stale results.
+Changes 0a3dbdd, b6e737e and 5b03d86 addressed usability. Revision ee17381
+aligned screen and pointer coordinates and corrected Backspace.
+
+### Decisions and Trade-offs
+
+Keep the existing worker, editor and transport. Readiness needs a bounded
+condition check. The SDK's typed error path requires a worker-only stream
+wrapper. Revalidate both internal contracts on the next SDK.
+
+### Unexpected Problems and Discoveries
+
+The SDK can deliver a picture of App before the requested component starts.
+A 300 ms control helped identify the race. CSS sizing alone still left Notes
+outside the logical input area. A global lock default affected other editors.
+
+### Validation and Measurable Results
+
+Both installed payloads passed four immediate and four delayed selections
+each. Six workbench rotations retained the expected pixels. All 50 editor
+tests passed. Save medians stayed within 6 ms between corresponding runs.
+The first Maven p95 was 1707 ms on Preview 9. It fell to 758 ms on repeat.
+
+### Useful Evidence and Examples
+
+See E/kit/evidence/functional/field8/failure.png beside field9/failure.png,
+where E is $HOME/repos/totalcross-recovery-ab/preview9-evidence.
+Use the adjacent baseline directory for the original input and frame logs.
+The package directory records byte comparisons for both ARM architectures.
+
+### Limitations, Remaining Work, and Open Questions
+
+Desktop focus, keyboard layout, zoom and restored lock state await Fabio.
+The workbench automation used a browser. XML execution and long-session
+memory retention remain open. Publication requires separate authorization.
+
+### Possible Article Angles
+
+Show how an apparently successful frame can hide a failed
+initialization step. Explain coordinate conversion with a bottom tab at 1.5×.
+
+### Suggested Narrative
+
+Start with the disappearing stamp. Reproduce it with the old VSIX, compare
+the first valid frame to the settled frame, then demonstrate automatic repair.
+
+### Claims Requiring Human Review
+
+Do not claim desktop acceptance, speed parity, a leak-free runtime, a fix
+to SDK issue #607 or compatibility with a future SDK.
+
+Revision on 2026-12-28 after paired tests and isolated packaging. Supersedes
+the initial plan status to record delivery scope and the manual review gate.
