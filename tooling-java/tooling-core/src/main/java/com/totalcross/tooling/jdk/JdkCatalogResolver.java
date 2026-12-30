@@ -19,10 +19,14 @@ public final class JdkCatalogResolver {
   private final HostPlatform host;
 
   public static JdkCatalogResolver production() {
+    return production(false);
+  }
+
+  public static JdkCatalogResolver production(boolean offline) {
     HostPlatform host = HostPlatform.detect();
     JdkCapabilityProbe probe = new JdkCapabilityProbe(host);
     return new JdkCatalogResolver(new BundledJdkCatalogSource(),
-        new JdkCatalogInstaller(StoreLayout.detect(), new HttpDownloader(), probe, false),
+        new JdkCatalogInstaller(StoreLayout.detect(), new HttpDownloader(), probe, offline),
         new JdkSelector(probe), host);
   }
 

@@ -24,7 +24,11 @@ public final class ExternalToolResolver {
     private final boolean offline;
 
     public ExternalToolResolver() {
-        this(StoreLayout.detect(), new com.totalcross.tooling.download.HttpDownloader(), false);
+        this(false);
+    }
+
+    public ExternalToolResolver(boolean offline) {
+        this(StoreLayout.detect(), new com.totalcross.tooling.download.HttpDownloader(), offline);
     }
 
     public ExternalToolResolver(StoreLayout layout, com.totalcross.tooling.download.Downloader downloader,
