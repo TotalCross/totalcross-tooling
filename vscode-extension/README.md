@@ -185,9 +185,33 @@ See [NOTICE](NOTICE) for attribution and provenance details.
 ## Pre-release compatibility
 
 This 0.1.0 prerelease ships tooling-cli 3.0.0-beta.1. Its generated Gradle
-projects use the coordinated 3.0.0-beta.1 plugin. SDK 7.3.0 is the minimum. This build checks the exact SDK JAR against
-the 7.3.0 Central artifact or the qualified 7.3.1 Packages build.
-Locally rebuilt or modified SDK JARs are rejected. Install Red Hat Java in Standard mode for integrated preview.
+projects use the coordinated 3.0.0-beta.1 plugin. Install Red Hat Java
+in Standard mode for integrated preview.
+
+Use one **com.totalcross:totalcross-sdk** runtime JAR on the 7.3.0 or
+later release line. Compatible local, SNAPSHOT and release candidate
+builds are welcome. The minimum compares the three numeric components
+before the qualifier. New releases do not need a new extension digest.
+Use a JAR with versioned embedded Maven metadata or an implementation
+title of TotalCross SDK or totalcross-sdk and an implementation version.
+If Maven reports a different coordinate, reload the Java project and
+restore the correct artifact. Remove duplicate SDKs from dependencies
+and totalcross-preview.json. For an invalid JAR, restore it from a trusted
+source. Use Refresh after rebuilding, or reopen Preview after reimporting.
+
+Preview uses the project JDK to inspect the resolved local runtime
+during discovery. There is no online compatibility lookup. Keep project
+dependencies available when working offline. An isolated Java process
+checks the archive and the preview APIs without initializing SDK classes.
+It limits inspection to 256 MiB of expanded SDK content. The companion
+then starts the actual simulator and checks the presentation path.
+An older or incompatible runtime can fail at either stage.
+
+Trust only workspaces, JDKs and dependencies you have reviewed. Preview
+executes project and SDK code locally. Version, CRC and API checks cannot
+establish the publisher or safety of a dependency. Verify provenance
+separately. Release qualification still uses exact artifact checksums.
+
 Changing the preview device profile starts a fresh worker and restores
 the selected component. Transient application state resets. Narrowing
 the editor panel scales the canvas and maps clicks to the original device.

@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upcoming changes
 
+#### Preview 12 (0.1.0 pre-release)
+
+- Recognize compatible SDKs from local metadata and required preview
+  capabilities, including later releases and development builds.
+- Check all resolved paths together, including configured dependencies.
+  Reject conflicts and invalid archives with recovery instructions.
+- Detect SDK replacement and stop a rejected runtime. Keep the previous
+  image disabled until Preview can display a valid frame again.
+
 #### Preview 11 (0.1.0 pre-release)
 
 - Preserve letter case, punctuation, Option and AltGr text in Live Preview.

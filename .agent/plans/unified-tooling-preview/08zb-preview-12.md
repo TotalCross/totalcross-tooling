@@ -17,7 +17,7 @@ Incompatible artifacts must give a recovery instruction before use.
 
 
 - [x] 2026-12-30. Inspect the P11 history, model and worker. Compile baseline.
-- [ ] Implement and test a local contract check on the resolved model.
+- [x] Implement and test a local contract check on the resolved model.
 - [ ] Build once, exercise the matrix and compare P11 and P12.
 - [ ] Prepare the two isolated profiles and finish the editorial report.
 
@@ -97,6 +97,11 @@ from the workspace compatibility decision. Record costs and limitations.
 
 
 Baseline compilation passed. See E/history.md and E/bridge.md.
+Commit 5fbe2c3 implements the extension-only check. Five focused tests and
+two sets of four contract tests passed. The first swap trial exposed a
+still-running previous worker on invalidation. E/dev-stop records all six
+negative transitions with no remaining preview worker, and six repairs.
+Qualify the closed VSIX independently.
 
 
 ## Editorial Report
