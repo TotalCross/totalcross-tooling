@@ -11,6 +11,13 @@ size limit.
 
 ## Checkpoint
 
+2026-12-30. Preview 12 awaits manual review on codex/preview12.
+See [08ZB](../evidence/unified-tooling-preview-08zb.md) and
+$HOME/repos/totalcross-recovery-ab/preview12-evidence/RESUME.md.
+Keep Phase D suspended.
+
+## Preview 11 checkpoint
+
 2026-12-30. Preview 11 awaits the December 31 manual keyboard review.
 Use codex/preview11, [08ZA](../evidence/unified-tooling-preview-08za.md)
 and $HOME/repos/totalcross-recovery-ab/preview11-evidence/RESUME.md.

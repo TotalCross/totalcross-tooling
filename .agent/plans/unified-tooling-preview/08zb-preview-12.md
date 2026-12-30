@@ -18,8 +18,8 @@ Incompatible artifacts must give a recovery instruction before use.
 
 - [x] 2026-12-30. Inspect the P11 history, model and worker. Compile baseline.
 - [x] Implement and test a local contract check on the resolved model.
-- [ ] Build once, exercise the matrix and compare P11 and P12.
-- [ ] Prepare the two isolated profiles and finish the editorial report.
+- [x] Build once, exercise the matrix and compare P11 and P12.
+- [x] Prepare the two isolated profiles and finish the editorial report.
 
 
 ## Context and Orientation
@@ -101,10 +101,64 @@ Commit 5fbe2c3 implements the extension-only check. Five focused tests and
 two sets of four contract tests passed. The first swap trial exposed a
 still-running previous worker on invalidation. E/dev-stop records all six
 negative transitions with no remaining preview worker, and six repairs.
-Qualify the closed VSIX independently.
+The final VSIX passed the independent checks. Read the 08ZB report
+and E/RESUME.md before manual review. All earlier inputs remain intact.
 
 
 ## Editorial Report
 
 
-Pending measured results.
+### Editorial Summary
+
+The same extension now previews released, local and compatible development
+SDKs. Qualification still identifies exact release inputs.
+
+### Original Plan versus Actual Outcome
+
+Completed the extension-only path and repeated offline packaging after
+detecting cached task outputs. Manual desktop evaluation remains pending.
+
+### What Changed
+
+Model discovery checks the actual runtime, identity, minimum version
+and public API. Failed replacement retires the stale worker.
+
+### Decisions and Trade-offs
+
+Inspect archives on discovery with a short-lived JDK process. This adds
+reopen cost while leaving normal rendering and input independent of JAR I/O.
+
+### Unexpected Problems and Discoveries
+
+The early negative case left a worker running. The closed candidate
+passed all six failure and recovery transitions.
+
+### Validation and Measurable Results
+
+Two 63-test suites passed. Median switches took 41–43 ms. Median Maven
+reopen rose from 433 to 575 ms. The 46 frozen primaries still match.
+
+### Useful Evidence and Examples
+
+Read .agent/evidence/unified-tooling-preview-08zb.md and the review ZIP
+matrix cases, sealed-contract.json, paired.json and startup.json.
+
+### Limitations, Remaining Work, and Open Questions
+
+Inspect native input on both prepared profiles. Future simulator internals
+can still break the runtime contract. Keep Phase D suspended.
+
+### Possible Article Angles
+
+Explain the different evidence needed for artifact integrity and runtime
+compatibility. Show how a renamed file and an actual local build differ.
+
+### Suggested Narrative
+
+Start with the 7.3.1 rejection. Trace the merged runtime paths and show
+one failed replacement, a repair and the observed panel reopen cost.
+
+### Claims Requiring Human Review
+
+Real desktop feel, SDK provenance outside controlled caches and future
+release compatibility require individual review.
