@@ -11,6 +11,15 @@ size limit.
 
 ## Checkpoint
 
+2026-12-30. Preview 11 awaits the December 31 manual keyboard review.
+Use codex/preview11, [08ZA](../evidence/unified-tooling-preview-08za.md)
+and $HOME/repos/totalcross-recovery-ab/preview11-evidence/RESUME.md.
+One VSIX passed both SDKs with all 46 frozen artifacts unchanged. Keep
+the SDK decision independent. No signing, publication, uploads, remote
+changes or Phase D. Preserve the old profiles and evidence.
+
+## Preview 10 checkpoint
+
 2026-12-29. Preview 10 is at the manual evaluation gate, codex/preview10.
 Read [08Z](../evidence/unified-tooling-preview-08z.md) and the
 [plan](../plans/unified-tooling-preview/08z-preview-10.md).

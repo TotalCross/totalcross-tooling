@@ -18,7 +18,9 @@ text once. Keep keyboard navigation, editor shortcuts and focus escape.
 - [x] 2026-12-30. Verify the 26 lab checksums, P10 checkpoint and patch applicability.
 - [x] Reproduce the installed failure and prove the browser behavior.
 - [x] Implement and test only the webview keyboard correction.
-- [ ] Build the pinned VSIX, check both SDKs, prepare two desktop profiles and seal evidence.
+- [x] Build and reproduce the pinned VSIX. Qualify both SDKs.
+- [x] Check the two installed profiles and prepare the manual review.
+- [ ] Maintainer to assess desktop input on December 31.
 
 
 ## Context and Orientation
@@ -95,6 +97,59 @@ Packages ZIP and JAR matched the joint qualification. See E/logs/pins.json.
 ## Editorial Report
 
 
-Complete at the manual review gate.
+### Editorial Summary
 
-Initial revision documenting the approved work and reproduction plan.
+Preview 11 restores typing in the field-notes Edit. Hold for manual review.
+
+### Original Plan versus Actual Outcome
+
+The lab fix restored case. The browser required an editable input
+target. SDK 7.3.1 also required one additional exact digest in the IDE model.
+
+### What Changed
+
+Use committed keyboard text, physical key pairing and a transparent
+textarea. Preserve the SDK and CLI. Update the development dependency
+override and installation instructions. Record the binding in 08R.
+
+### Decisions and Trade-offs
+
+Keep the existing transport. Restrict text to single UTF-16 units after
+normalization. Unrecognized SDK builds still need qualification.
+
+### Unexpected Problems and Discoveries
+
+Chromium did not start composition on a canvas. An early 7.3.1 launch
+raced Java compilation. The final test waits for the failing bytecode.
+A companion file mode difference changed only the VSIX archive metadata.
+
+### Validation and Measurable Results
+
+Both SDKs passed 60 tests and 19 browser observations apiece.
+The clean build reproduced the sealed bytes. Median switching stayed
+near 41 ms. See 08ZA for outliers and the class-to-frame interval.
+
+### Useful Evidence and Examples
+
+Use E/deliver/evidence/keyboard for the P10, lab and accepted inputs.
+Compare inherited errors and recovery in evidence/recovery. Recalculate
+evidence/benchmark in a copy. See E/AGENT-2.md for the approval boundary.
+
+### Limitations, Remaining Work, and Open Questions
+
+Check native layouts, IME, Option and AltGr on physical keyboards.
+Real devices and other desktops are outside the automated result.
+
+### Possible Article Angles
+
+Why correct key events can still lose composed text in a canvas preview.
+
+### Suggested Narrative
+
+Follow Porto from a real webview into the Java Edit. Compare the lab
+callback with Chromium composition on an editable target.
+
+### Claims Requiring Human Review
+
+Confirm physical input and editor behavior before describing support
+for any keyboard layout. Publication requires separate approval.
