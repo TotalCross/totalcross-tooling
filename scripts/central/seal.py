@@ -5,7 +5,6 @@
 import argparse
 import hashlib
 import json
-import re
 import shutil
 import subprocess
 import tempfile
@@ -62,15 +61,11 @@ if __name__ == '__main__':
     parser.add_argument('--frozen-sha256',required=True)
     args = parser.parse_args()
     from gate import check
-    from frozen import check_hashes, read_lock
+    from frozen import read_lock
     lock = read_lock(args.frozen,args.frozen_sha256)
     info = json.loads((args.folder/'manifest.json').read_bytes())
-    require(len(info['components'])==12 and info['sdk'] and
-            'com.totalcross:totalcross-sdk:7.3.1' in info['components'] and
-            re.fullmatch('[0-9a-f]{40}',info['tooling']) and
-            info['preview8Checked']==0 and
-            not any('local' in c for c in info['components']), 'preliminary release blocked')
-    require(info['frozenSha256']==args.frozen_sha256,'wrong freeze')
-    check_hashes(lock,info['sha256'],expanded=True)
+    from stable import audit
+    require(info==lock, 'wrong frozen release')
+    audit(args.folder,args.frozen_sha256,lock['companion'])
     check(args.folder,args.vsix,args.vsix_sha256,Path(str(args.output)+'.gate.json'))
     assemble(args.folder,args.signatures,args.output,args.keyring.resolve(),args.sdk_source)

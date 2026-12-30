@@ -10,8 +10,8 @@ from types import SimpleNamespace
 from bundle import inventory, suffixes, require
 
 
-def names(with_sdk=False):
-    args = SimpleNamespace(tooling=None, know=None, version='2.0.0', sdk=with_sdk)
+def names():
+    args = SimpleNamespace(tooling=None, know=None, version='2.0.0')
     return {f"{g.replace('.','/')}/{a}/{v}/{a}-{v}{suffix}"
             for _,g,a,v in inventory(args) for suffix in suffixes(a)}
 
@@ -26,8 +26,8 @@ def read_lock(path, expected):
     return info
 
 
-def check_hashes(info, files, *, expanded=False):
-    require(set(files)==names(expanded), 'incorrect primary inventory')
+def check_hashes(info, files):
+    require(set(files)==names(), 'incorrect primary inventory')
     for name, expected in info['sha256'].items():
         require(files[name]==expected,'frozen file changed: '+name)
 

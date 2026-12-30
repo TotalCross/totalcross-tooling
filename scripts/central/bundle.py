@@ -50,8 +50,6 @@ def inventory(args):
         group = BASE + '.' + kind
         yield args.tooling, group, group+'.gradle.plugin', VERSION
     yield args.know, BASE+'.knowcode', KC, args.version
-    if args.sdk:
-        yield args.sdk, BASE, 'totalcross-sdk', '7.3.1'
 
 
 def suffixes(a):
@@ -158,7 +156,7 @@ def inspect_jar(path, a, helpers):
             require([n for n in names if n.lower().endswith('.tcz')] == ['KnowCodeXMLLib.tcz'], path)
             require(b'TotalCross-Min-SDK-Version: 7.3.0' in z.read('META-INF/MANIFEST.MF'), path)
             return hashlib.sha256(z.read('KnowCodeXMLLib.tcz')).hexdigest()
-        if a != 'totalcross-sdk':
+        else:
             require(majors == {61}, (path, majors))
 
 
@@ -167,30 +165,17 @@ def main():
     for k in ('tooling','know','out'):
         p.add_argument(k, type=Path)
     p.add_argument('--sdk-source', type=Path, default=Path.home()/'repos/TotalCross')
-    p.add_argument('--sdk', type=Path)
-    p.add_argument('--sdk-commit')
     p.add_argument('--version', choices=['2.0.0'], default='2.0.0')
     p.add_argument('--know-commit', required=True)
     p.add_argument('--tooling-commit')
-    p.add_argument('--frozen', type=Path)
-    p.add_argument('--frozen-sha256')
     p.add_argument('--final',action='store_true')
     p.add_argument('--vsix',type=Path)
     p.add_argument('--vsix-sha256')
     args = p.parse_args()
-    from frozen import read_lock, check_hashes, check_repo
     from gate import licenses, check
     require(args.tooling_commit, 'specify exact tooling revision')
-    require(bool(args.sdk)==bool(args.sdk_commit),'pair SDK with its commit')
     require(args.final or not (args.vsix or args.vsix_sha256),'use --final for extension verification')
-    if args.sdk:
-        require(args.frozen and args.frozen_sha256,'adding SDK requires a frozen manifest and trusted digest')
-        lock = read_lock(args.frozen,args.frozen_sha256)
-        require(args.tooling.resolve()==args.know.resolve(),'use a single frozen repository')
-        require((args.tooling_commit,args.know_commit)==(lock['tooling'],lock['know']),'source revision drift')
-        check_repo(lock,args.tooling)
-    for commit in [args.know_commit, args.tooling_commit] + (
-            [args.sdk_commit] if args.sdk else []):
+    for commit in [args.know_commit, args.tooling_commit]:
         require(commit and re.fullmatch('[0-9a-f]{40}', commit), 'full source commit required')
     args.out.mkdir()
     helpers = sdk_helpers(args.sdk_source)
@@ -205,8 +190,7 @@ def main():
             require(str(rel) not in files, rel)
             shutil.copyfile(repo/rel, path)
             if suffix == '.pom':
-                if not args.sdk:
-                    prepare_pom(path,a)
+                prepare_pom(path,a)
                 deps = validate_pom(path,g,a,v)
                 components[f'{g}:{a}:{v}'] = deps
             if suffix == '.module':
@@ -217,11 +201,6 @@ def main():
                     kc_hash = tcz
                 if suffix == '-all.jar':
                     companion = helpers['digest'](path,'sha256')
-                if a=='totalcross-sdk' and suffix=='.jar':
-                    require(helpers['manifest_source_commit'](path)==args.sdk_commit,'SDK commit mismatch')
-                    with ZipFile(path) as z:
-                        embedded = z.read('META-INF/maven/com.totalcross/totalcross-sdk/pom.xml')
-                        require(embedded==(path.with_suffix('.pom')).read_bytes(),'SDK POM mismatch')
             else:
                 scan(path.read_bytes(), rel)
                 require(not re.search(rb'SNAPSHOT|file:/|maven.totalcross.com|<password>',path.read_bytes(),re.I),rel)
@@ -234,9 +213,12 @@ def main():
                                                    'com.totalcross:totalcross-annotations:1.0.0',
                                                    'com.totalcross.annotations:totalcross-annotations:1.0.0'):
                 require(gav in components,gav)
+    from stable import know_poms
+    kc = stage/'com/totalcross/knowcode/KnowCodeXML/2.0.0/KnowCodeXML-2.0.0.jar'
+    with ZipFile(kc) as jar:
+        know_poms(kc.with_suffix('.pom').read_bytes(),
+                  jar.read('META-INF/maven/com.totalcross.knowcode/KnowCodeXML/pom.xml'))
     legal = licenses(stage)
-    if args.sdk:
-        check_hashes(lock,files,expanded=True)
     bundle = args.out/'central-preliminary.zip'
     helpers['deterministic_zip'](stage,bundle)
     extracted = args.out/'repository'
@@ -249,9 +231,9 @@ def main():
         require(helpers['digest'](path,'sha256') == expected,k)
         for h in HASHES:
             require(Path(str(path)+'.'+h).read_text() == helpers['digest'](path,h),k)
-    manifest = dict(licenses=legal, frozenSha256=args.frozen_sha256, status='local-only-unsigned', components=components, sha256=files,
+    manifest = dict(licenses=legal, frozenSha256=None, status='local-only-unsigned', components=components, sha256=files,
                     tooling=args.tooling_commit,
-                    know=args.know_commit, sdk=args.sdk_commit, sdkHelpers=SDK_COMMIT,
+                    know=args.know_commit, sdk=None, sdkHelpers=SDK_COMMIT,
                     referenceSdk=REFERENCE_SDK,
                     companion=companion, tcz=kc_hash, preview8Checked=0,
                     bundle=helpers['digest'](bundle,'sha256'))
