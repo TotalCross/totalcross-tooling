@@ -15,6 +15,6 @@ assert model.sdkCoordinate == 'com.totalcross:totalcross-sdk:7.3.0' : "Unexpecte
 assert model.preview.buildTool == 'MAVEN' : "Unexpected preview build tool: ${model.preview.buildTool}"
 assert model.preview.sdkVersion == '7.3.0' : "Unexpected preview SDK version: ${model.preview.sdkVersion}"
 assert new File(basedir, 'target/totalcross/preview-session.json').isFile()
-return true
 assert new File(model.project).canonicalFile == basedir.canonicalFile
 assert model.dependencies.count { new File(it).name == 'totalcross-sdk-7.3.0.jar' } == 1
+return true
