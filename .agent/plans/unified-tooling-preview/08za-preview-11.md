@@ -16,8 +16,8 @@ text once. Keep keyboard navigation, editor shortcuts and focus escape.
 
 
 - [x] 2026-12-30. Verify the 26 lab checksums, P10 checkpoint and patch applicability.
-- [ ] Reproduce the installed failure and prove the browser behavior.
-- [ ] Implement and test only the webview keyboard correction.
+- [x] Reproduce the installed failure and prove the browser behavior.
+- [x] Implement and test only the webview keyboard correction.
 - [ ] Build the pinned VSIX, check both SDKs, prepare two desktop profiles and seal evidence.
 
 
@@ -84,7 +84,12 @@ format. Defer hidden panel optimization and SDK work.
 ## Outcomes & Retrospective
 
 
-The official 7.3.0 negative test sent uppercase virtual key codes.
+The installed P10 returned PORTO and ORTO. The supplied patch fixed
+case but Chromium ignored composition on the canvas. Use a textarea
+and composition listeners to receive committed text. Eight focused tests
+passed in 4bfa609. A development-only audit finding required the Mocha
+override update in 72218f6. No runtime library changed. The nested
+Packages ZIP and JAR matched the joint qualification. See E/logs/pins.json.
 
 
 ## Editorial Report

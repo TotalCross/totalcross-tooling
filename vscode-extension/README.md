@@ -4,24 +4,28 @@ Copyright (C) 2022-2026 Amalgam Solucoes em TI Ltda.
 SPDX-License-Identifier: Apache-2.0
 -->
 
-> [!IMPORTANT]
-> This project has moved to the
-> [`TotalCross/totalcross-tooling`](https://github.com/TotalCross/totalcross-tooling)
-> repository under [`vscode-extension/`](https://github.com/TotalCross/totalcross-tooling/tree/main/vscode-extension).
-> Development continues there. This repository is retained for historical
-> issues, pull requests, releases, and links and is intended to be archived.
+# TotalCross for Visual Studio Code
 
-# TotalCross VS Code Extension
+Preview TotalCross screens as you edit Java, create projects, package
+applications and transfer Linux ARM builds to a device over SSH.
+Development takes place in the
+[TotalCross tooling repository](https://github.com/TotalCross/totalcross-tooling).
 
-This extension adds commands to Visual Studio Code for creating, packaging,
-deploying, and deploying-and-running TotalCross projects. Deploy-and-run is
-currently intended for Linux ARM targets reached over SSH.
+## Install a local pre-release
+
+Use a separate VS Code profile and choose **Extensions: Install from VSIX**.
+Select the supplied VSIX after verifying its SHA-256. Local preview builds
+share the same version, so keep one build per review profile. Open a project
+you have reviewed and trust. In Restricted Mode the commands may be absent.
+Install **Language Support for Java by Red Hat** for Live Preview, select
+Standard mode and wait for Java project import to finish. Configure JDK 17
+for the project. The Java extension may use its own runtime.
 
 ## Requirements
 
 - Java JDK 17
 - Visual Studio Code 1.85 or newer
-- Published com.totalcross:totalcross-sdk:7.3.0 for Live Preview
+- TotalCross SDK 7.3.0 minimum for Live Preview (com.totalcross:totalcross-sdk)
 - Node.js and npm compatible with this extension's dependencies when building from source
 
 ## Use
@@ -34,9 +38,7 @@ to keybindings. The old Run command is a Preview alias.
 
 ## Live Preview
 
-Install Language Support for Java by Red Hat and import the workspace in
-Standard mode. Use a Java 17 project with the published TotalCross SDK
-7.3.0. After Java finishes importing, open the MainWindow source and run
+Open the MainWindow source and run
 `TotalCross: Preview`. The extension starts its bundled Java companion.
 Maven, Gradle and plain Java projects can use Preview without a TotalCross
 build plugin. Closing the panel stops the worker.
@@ -45,6 +47,14 @@ Open a production Java editor to select a MainWindow, Container or Control
 with an accessible no-argument constructor. Preview keeps the last image
 while it waits for new classes or reports errors. MainWindow replacement
 starts a fresh worker. Other controls use disposable class loaders.
+
+Click an Edit control to type. Use Shift and the arrow keys to select text,
+Backspace to delete and Tab to leave the preview. The webview forwards
+committed text in NFC form to the SDK. Characters that require a UTF-16
+surrogate pair, including many emoji, are unsupported. Input method
+behavior may differ by operating system and keyboard layout. After an
+initialization error, fix the reported source and save to recover. The
+previous image is inactive while the error is visible.
 
 The `totalcross.livePreview.compilationMode` setting defaults to `auto`.
 Preview follows compiled files and never runs a compiler on save. When
@@ -172,7 +182,7 @@ otherwise.
 Historical TotalCross source files retain their MIT notices and licensing.
 See [NOTICE](NOTICE) for attribution and provenance details.
 
-## Preview 8 compatibility
+## Pre-release compatibility
 
 This 0.1.0 prerelease ships tooling-cli 3.0.0-beta.1. Its generated Gradle
 projects use the coordinated 3.0.0-beta.1 plugin. SDK 7.3.0 is the tested

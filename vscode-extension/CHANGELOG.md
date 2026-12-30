@@ -11,6 +11,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Upcoming changes
+
+#### Preview 11 (0.1.0 pre-release)
+
+- Preserve letter case, punctuation, Option and AltGr text in Live Preview.
+  Accept committed composition text through an editable browser target.
+- Pair releases with the original press when Shift changes, clear held keys
+  on focus loss and allow Tab to leave the panel.
+- Keep the Preview 10 Java companion and the 7.3.0 SDK minimum.
+
+#### Earlier previews
+
 - Canonical `TotalCross: Preview` now follows the active compiled Java
   `MainWindow`, `Container`, or `Control` through the authenticated host/worker
   pipeline. Invalid selections blank the panel without replacing a healthy
