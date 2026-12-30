@@ -32,7 +32,7 @@ allprojects {
 }
 END
 stage() {
-  bash gradlew --no-daemon --max-workers=1 -Dmaven.repo.local="$out/empty" -Dorg.gradle.jvmargs="-Duser.home=$HOME -Dmaven.repo.local=$out/empty" -I "$out/legal.gradle" -PreleaseMode=true \
+  bash gradlew --no-daemon --max-workers=1 --warning-mode all -Dmaven.repo.local="$out/empty" -Dorg.gradle.jvmargs="-Duser.home=$HOME -Dmaven.repo.local=$out/empty" -I "$out/legal.gradle" -PreleaseMode=true \
     -PstagingRepo="file://$out/repo" --console=plain "$@" publishAllPublicationsToStagingRepository
 }
 (cd tooling-java && stage test) >java.log 2>&1
