@@ -15,8 +15,8 @@ import java.util.regex.Pattern;
 
 /** Reads literal TotalCross SDK coordinates from root Gradle and Maven build files. */
 final class ExistingSdkVersionInference {
-  private static final Pattern GRADLE = Pattern.compile("com\\.totalcross:totalcross-sdk:([0-9]+\\.[0-9]+\\.[0-9]+)");
-  private static final Pattern MAVEN = Pattern.compile("(?s)<dependency>.*?<groupId>com\\.totalcross</groupId>.*?<artifactId>totalcross-sdk</artifactId>.*?<version>\\s*([0-9]+\\.[0-9]+\\.[0-9]+)\\s*</version>.*?</dependency>");
+  private static final Pattern GRADLE = Pattern.compile("com\\.totalcross:totalcross-sdk:([0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9][A-Za-z0-9._+-]*)?)");
+  private static final Pattern MAVEN = Pattern.compile("(?s)<dependency>.*?<groupId>com\\.totalcross</groupId>.*?<artifactId>totalcross-sdk</artifactId>.*?<version>\\s*([0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9][A-Za-z0-9._+-]*)?)\\s*</version>.*?</dependency>");
 
   List<SdkVersionInference.Candidate> infer(Path project) throws IOException {
     List<SdkVersionInference.Candidate> candidates = new ArrayList<>();

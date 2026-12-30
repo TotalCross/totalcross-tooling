@@ -25,4 +25,11 @@ class ExistingSdkVersionInferenceTest {
     assertEquals("7.3.0", maven.get(0).version());
     assertEquals("existing-maven", maven.get(0).evidenceKind());
   }
+
+  @Test void preservesLocalAndBuildQualifiers() throws Exception {
+    for (String version : java.util.List.of("7.3.2-RC1", "7.3.2+abc123", "7.4.0-SNAPSHOT", "7.3.2-local.42")) {
+      Files.writeString(project.resolve("build.gradle"), "implementation 'com.totalcross:totalcross-sdk:" + version + "'");
+      assertEquals(version, new ExistingSdkVersionInference().infer(project).get(0).version());
+    }
+  }
 }

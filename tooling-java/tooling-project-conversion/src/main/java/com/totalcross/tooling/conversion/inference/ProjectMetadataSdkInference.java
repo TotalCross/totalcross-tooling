@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 
 /** Reads a literal SDK version from TotalCross project metadata without interpreting arbitrary JSON. */
 final class ProjectMetadataSdkInference {
-  private static final Pattern SDK_VERSION = Pattern.compile("\\\"sdkVersion\\\"\\s*:\\s*\\\"([0-9]+\\.[0-9]+\\.[0-9]+)\\\"");
+  private static final Pattern SDK_VERSION = Pattern.compile("\\\"sdkVersion\\\"\\s*:\\s*\\\"([0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9][A-Za-z0-9._+-]*)?)\\\"");
 
   List<SdkVersionInference.Candidate> infer(Path project) throws IOException {
     Path metadata = project.resolve(".totalcross/project.json");

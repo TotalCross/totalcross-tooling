@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 
 /** Extracts explicit semantic SDK versions from safe script evidence without guessing a release. */
 public final class SdkVersionInference {
-  private static final Pattern VERSION = Pattern.compile("(?<![\\d.])(\\d+\\.\\d+\\.\\d+)(?![\\d.])");
+  private static final Pattern VERSION = Pattern.compile("(?<![\\d.])(\\d+\\.\\d+\\.\\d+(?:[-+][A-Za-z0-9][A-Za-z0-9._+-]*)?)(?![\\d.])");
 
   public List<Candidate> infer(List<LegacyScriptEvidence> evidence) {
     return evidence.stream().flatMap(item -> item.arguments().stream().flatMap(argument -> versions(argument)
@@ -20,7 +20,7 @@ public final class SdkVersionInference {
   }
 
   private static java.util.stream.Stream<String> versions(String value) {
-    Matcher matcher = VERSION.matcher(value);
+    Matcher matcher = VERSION.matcher(value.replaceFirst("[.]jar$", ""));
     var results = new java.util.ArrayList<String>();
     while (matcher.find()) results.add(matcher.group(1));
     return results.stream();
