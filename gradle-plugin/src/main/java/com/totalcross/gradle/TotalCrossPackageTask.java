@@ -16,6 +16,7 @@ import com.totalcross.tooling.jdk.*;
 import com.totalcross.tooling.platform.HostPlatform;
 import com.totalcross.tooling.store.ExternalToolResolver;
 import com.totalcross.tooling.sdk.SdkDistributionResolver;
+import com.totalcross.tooling.sdk.SdkInspector;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -33,7 +34,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.zip.ZipEntry;
@@ -42,8 +42,6 @@ import java.util.zip.ZipFile;
 import javax.inject.Inject;
 
 import org.gradle.api.GradleException;
-import org.gradle.api.artifacts.Configuration;
-import org.gradle.api.artifacts.ResolvedArtifact;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.RegularFileProperty;
@@ -66,7 +64,8 @@ import org.gradle.process.ExecOperations;
 /** Invokes {@code tc.Deploy} with the SDK and JDK resolved by the plugin. */
 @DisableCachingByDefault(because = "tc.Deploy writes platform-specific outputs outside Gradle's control")
 public abstract class TotalCrossPackageTask extends org.gradle.api.DefaultTask {
-    private Configuration runtimeConfiguration;
+    @Internal public abstract DirectoryProperty getSdkCache();
+    @Input public abstract Property<Boolean> getOffline();
 
     @Inject
     protected abstract ExecOperations getExecOperations();
@@ -98,29 +97,34 @@ public abstract class TotalCrossPackageTask extends org.gradle.api.DefaultTask {
     @Optional @InputDirectory @PathSensitive(PathSensitivity.ABSOLUTE) public abstract DirectoryProperty getCertificates();
     @OutputDirectory public abstract DirectoryProperty getOutputDirectory();
 
-    public void setRuntimeConfiguration(Configuration runtimeConfiguration) {
-        this.runtimeConfiguration = runtimeConfiguration;
-    }
-
     @TaskAction
     public void packageApplication() throws IOException {
-        if (runtimeConfiguration == null) {
-            throw new GradleException("TotalCross runtimeClasspath was not configured");
-        }
-        ResolvedArtifact sdkArtifact = findSdkArtifact();
-        String sdkVersion = getSdkVersion().getOrElse(sdkArtifact.getModuleVersion().getId().getVersion());
+        List<Path> runtime = getRuntimeClasspath().getFiles().stream().map(File::toPath).toList();
+        String hint = getSdkVersion().getOrNull();
+        var sdk = SdkInspector.select(runtime, hint == null || hint.isBlank() ? null : hint);
+        String sdkVersion = sdk.version();
         int targetVersion = JavaTargetCompatibility.targetVersion(getApplicationJar().get().getAsFile().toPath());
+        JavaTargetCompatibility.validate(sdkVersion, targetVersion);
         Path output = getOutputDirectory().get().getAsFile().toPath();
         Files.createDirectories(output);
         File configuredSdkHome = optionalDirectory(getTotalcrossHome());
-        File sdkHome = new SdkDistributionResolver(getProject().getGradle().getGradleUserHomeDir().toPath()
-                .resolve("caches/totalcross/sdk")).resolve(sdkVersion,
-                configuredSdkHome == null ? null : configuredSdkHome.toPath()).toFile();
+        boolean offline = getOffline().get();
+        File sdkHome = new SdkDistributionResolver(getSdkCache().get().getAsFile().toPath()).resolve(
+                sdkVersion, configuredSdkHome == null ? null : configuredSdkHome.toPath(), offline).toFile();
+        boolean library = getTotalcrossLib().get();
+        List<DeployPlatform> platforms = library ? List.of() :
+                getPlatforms().get().stream().map(TotalCrossPackageTask::platform).toList();
+        File deployer = optionalFile(getDeploySdkJar());
+        getLogger().lifecycle("TotalCross SDK {} from runtime {}, native distribution {}, deployer {}",
+                sdkVersion, sdk.jar().getFileName(), configuredSdkHome == null ? "managed" : "totalcrossHome",
+                deployer == null ? "runtime SDK" : "deploySdkJar override");
+        var deployArtifacts = new LinkedHashSet<>(SdkInspector.deployClasspath(sdk, sdkHome.toPath(),
+                deployer == null ? null : deployer.toPath(), configuredSdkHome != null, platforms));
         boolean useJdk11 = JavaTargetCompatibility.usesJdk11(sdkVersion);
         File configuredJdkHome = optionalDirectory(getJdkPath());
         ToolingEnvironment environment;
         try {
-            JdkInstallation selectedJdk = JdkCatalogResolver.production().resolve(
+            JdkInstallation selectedJdk = JdkCatalogResolver.production(offline).resolve(
                     new JdkRequest(useJdk11 ? "11" : "17",
                             configuredJdkHome == null ? null : configuredJdkHome.toPath(), null));
             environment = new ToolingEnvironmentResolver(new JdkSelector(new JdkCapabilityProbe(HostPlatform.detect())))
@@ -136,7 +140,6 @@ public abstract class TotalCrossPackageTask extends org.gradle.api.DefaultTask {
         File java = new File(jdkHome, "bin" + File.separator + (isWindows() ? "java.exe" : "java"));
 
         String applicationName = getApplicationName().get();
-        boolean library = getTotalcrossLib().get();
         String deployName = library ? libraryName(applicationName) : applicationName;
         Path stagedJar = output.resolve(deployName + ".jar");
         Files.copy(getApplicationJar().get().getAsFile().toPath(), stagedJar, StandardCopyOption.REPLACE_EXISTING);
@@ -148,27 +151,21 @@ public abstract class TotalCrossPackageTask extends org.gradle.api.DefaultTask {
         List<Path> packageEntries = collectPackageEntries(output);
         writePackageFile(output, packageEntries);
         List<String> arguments = buildArguments(output, deployName, library, sdkVersion);
-        File configuredDeploySdkJar = optionalFile(getDeploySdkJar());
-        File deploySdkJar = configuredDeploySdkJar != null
-                ? configuredDeploySdkJar
-                : new File(sdkHome, "dist/totalcross-sdk.jar");
         getLogger().lifecycle("Deploying TotalCross application {} with SDK {} (Java target {})", deployName, sdkVersion, targetVersion);
-        List<Path> deployArtifacts = new ArrayList<>();
-        deployArtifacts.add(deploySdkJar.toPath());
         deployArtifacts.add(stagedJar);
-        getRuntimeClasspath().getFiles().stream().map(File::toPath).forEach(deployArtifacts::add);
-        DeployToolchain toolchain = new DeployToolchain(deployArtifacts);
-        if (getPlatforms().get().stream().map(TotalCrossPackageTask::platform).anyMatch(DeployPlatform.ANDROID::equals)) {
+        runtime.stream().filter(path -> !path.equals(sdk.jar())).forEach(deployArtifacts::add);
+        DeployToolchain toolchain = new DeployToolchain(List.copyOf(deployArtifacts));
+        if (platforms.contains(DeployPlatform.ANDROID)) {
             try {
                 toolchain = toolchain.withAndroidTools(
-                        new ExternalToolResolver().resolve("protoc", jdkHome.toPath()),
-                        new ExternalToolResolver().resolve("bundletool", jdkHome.toPath()));
+                        new ExternalToolResolver(offline).resolve("protoc", jdkHome.toPath()),
+                        new ExternalToolResolver(offline).resolve("bundletool", jdkHome.toPath()));
             } catch (IOException unavailable) {
                 getLogger().warn("Shared Android tools unavailable; selected SDK fallback will be checked: {}", unavailable.getMessage());
             }
         }
         DeployRequest request = new DeployRequest(stagedJar, output, sdkHome.toPath(), jdkHome.toPath(),
-                library ? List.of() : getPlatforms().get().stream().map(TotalCrossPackageTask::platform).toList(), library,
+                platforms, library,
                 deployLogLevel(getLogLevel().getOrNull()), arguments);
         DeployResult result = new LegacyDeployService(toolchain).deploy(request);
         result.diagnostics().forEach(diagnostic -> getLogger().lifecycle(diagnostic.message()));
@@ -178,25 +175,6 @@ public abstract class TotalCrossPackageTask extends org.gradle.api.DefaultTask {
             Path tcz = output.resolve(deployName + ".tcz");
             addToJar(tcz, getApplicationJar().get().getAsFile().toPath());
         }
-    }
-
-    private ResolvedArtifact findSdkArtifact() {
-        Set<ResolvedArtifact> candidates = new LinkedHashSet<>();
-        for (ResolvedArtifact artifact : runtimeConfiguration.getResolvedConfiguration().getResolvedArtifacts()) {
-            var id = artifact.getModuleVersion().getId();
-            if ("com.totalcross".equals(id.getGroup()) && "totalcross-sdk".equals(id.getName())) {
-                candidates.add(artifact);
-            }
-        }
-        if (candidates.isEmpty()) {
-            throw new GradleException("totalcrossPackage requires runtime dependency com.totalcross:totalcross-sdk:<version>");
-        }
-        Set<String> versions = new LinkedHashSet<>();
-        candidates.forEach(artifact -> versions.add(artifact.getModuleVersion().getId().getVersion()));
-        if (versions.size() != 1) {
-            throw new GradleException("Multiple TotalCross SDK versions resolved: " + String.join(", ", versions));
-        }
-        return candidates.iterator().next();
     }
 
     private List<Path> collectPackageEntries(Path output) throws IOException {

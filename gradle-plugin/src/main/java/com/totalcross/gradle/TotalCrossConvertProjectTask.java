@@ -32,12 +32,11 @@ import org.gradle.api.tasks.TaskAction;
 public abstract class TotalCrossConvertProjectTask extends DefaultTask {
     public TotalCrossConvertProjectTask() {
         getMode().convention("ANALYZE");
-        getProjectDirectory().convention(getProject().getLayout().getProjectDirectory());
-        getPlanFile().convention(getProject().getLayout().getBuildDirectory().file("totalcross/conversion-plan.json"));
         getNonInteractive().convention(true);
     }
 
     @Input public abstract Property<String> getMode();
+    @Input public abstract Property<Boolean> getOffline();
     @InputDirectory @PathSensitive(PathSensitivity.RELATIVE)
     public abstract DirectoryProperty getProjectDirectory();
     @OutputFile public abstract RegularFileProperty getPlanFile();
@@ -54,9 +53,12 @@ public abstract class TotalCrossConvertProjectTask extends DefaultTask {
             case "APPLY" -> {
                 ConversionPlan plan = review(analyze(project));
                 requireReviewed(plan);
+                if (getOffline().get() && plan.sdkCandidates().isEmpty()) {
+                    throw new IllegalArgumentException("Set selectedSdkVersion to apply a conversion offline when no SDK version was found");
+                }
                 writePlan(plan);
                 ProjectConversionTransaction.Result result = new ProjectConversionTransaction().apply(plan,
-                    new GradleProjectRenderer().render(plan, "0.1.0", getSelectedJavaTarget().getOrNull()));
+                    new GradleProjectRenderer().render(plan, pluginVersion(), getSelectedJavaTarget().getOrNull()));
                 getLogger().lifecycle("TotalCross conversion applied: {} files; journal {}", result.movedFiles(), result.journal());
             }
             case "VALIDATE" -> new GradleProjectValidator().validate(project);
@@ -66,6 +68,15 @@ public abstract class TotalCrossConvertProjectTask extends DefaultTask {
             }
             default -> throw new IllegalArgumentException("totalcrossConvertProject mode must be ANALYZE, APPLY, VALIDATE, or ROLLBACK");
         }
+    }
+
+    private static String pluginVersion() throws IOException {
+        var properties = new java.util.Properties();
+        try (var resource = TotalCrossConvertProjectTask.class.getResourceAsStream("plugin-version.properties")) {
+            if (resource == null) throw new IOException("Missing Gradle plugin version");
+            properties.load(resource);
+        }
+        return properties.getProperty("version");
     }
 
     private ConversionPlan analyze(Path project) throws IOException { return new ProjectConversionAnalyzer().analyze(project); }

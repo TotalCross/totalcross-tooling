@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 import java.util.stream.Collectors;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.file.RegularFileProperty;
+import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.*;
@@ -28,35 +29,32 @@ public abstract class TotalCrossPreviewTask extends DefaultTask {
     public abstract ConfigurableFileCollection getWatchedInputs();
     @Optional @InputDirectory @PathSensitive(PathSensitivity.ABSOLUTE)
     public abstract org.gradle.api.file.DirectoryProperty getJdkPath();
-    private final Property<String> applicationClass;
-    private final Property<String> presentationMode;
+    @Internal public abstract DirectoryProperty getProjectDirectory();
+    @Internal public abstract DirectoryProperty getMainClasses();
+    @Input public abstract Property<Boolean> getNoLaunch();
+    @Input public abstract Property<Boolean> getOffline();
+    @Input public abstract Property<String> getApplicationClass();
+    @Input public abstract Property<String> getPresentationMode();
 
     public TotalCrossPreviewTask() {
-        getSessionFile().convention(getProject().getLayout().getBuildDirectory().file("totalcross/preview-session.json"));
-        getWatchedInputs().from(getProject().fileTree("src/main"));
         getOutputs().upToDateWhen(task -> false);
-        applicationClass = getProject().getObjects().property(String.class);
-        applicationClass.convention(getProject().getName());
-        presentationMode = getProject().getObjects().property(String.class);
-        presentationMode.convention("preview");
+        getPresentationMode().convention("preview");
     }
-    @Input public Property<String> getApplicationClass() { return applicationClass; }
-    @Input public Property<String> getPresentationMode() { return presentationMode; }
 
     @TaskAction public void startPreview() throws Exception {
-        Path project = getProject().getProjectDir().toPath().toAbsolutePath().normalize();
+        Path project = getProjectDirectory().get().getAsFile().toPath();
         Path session = getSessionFile().get().getAsFile().toPath();
-        String resolvedApplicationClass = discoverApplicationClass(project.resolve("build/classes/java/main"), applicationClass.get());
+        Path classes = getMainClasses().get().getAsFile().toPath();
+        String resolvedApplicationClass = discoverApplicationClass(classes, getApplicationClass().get());
         Files.createDirectories(session.getParent());
         Files.writeString(session, new PreviewSessionDescriptor(1, BuildTool.GRADLE, project, session,
             resolvedApplicationClass, null).toJson());
         getLogger().lifecycle("TotalCross preview session ready: {}", session);
-        Path classes = project.resolve("build/classes/java/main");
         if (!hasCompiledClasses(classes)) {
             getLogger().lifecycle("TotalCross preview coordinator deferred until compiled application classes exist");
             return;
         }
-        if (!Boolean.parseBoolean(String.valueOf(getProject().findProperty("totalcross-preview.noLaunch")))) {
+        if (!getNoLaunch().get()) {
             launchSharedPreview(session);
         }
     }
@@ -93,14 +91,14 @@ public abstract class TotalCrossPreviewTask extends DefaultTask {
     private void launchSharedPreview(Path session) throws Exception {
         Path configuredJdk = getJdkPath().isPresent()
             ? getJdkPath().get().getAsFile().toPath() : null;
-        JdkInstallation toolingJdk = JdkCatalogResolver.production().resolve(
+        JdkInstallation toolingJdk = JdkCatalogResolver.production(getOffline().get()).resolve(
             new JdkRequest("17", configuredJdk, null));
         Path frame = session.resolveSibling("preview-frame.png");
         Path control = session.resolveSibling("preview-control.txt");
         Path log = session.resolveSibling("preview.log");
         Files.deleteIfExists(frame);
-        Process process = new ProcessBuilder(previewCommand(toolingJdk.home(), presentationMode.get(), frame, control))
-            .directory(projectDirectory()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        Process process = new ProcessBuilder(previewCommand(toolingJdk.home(), getPresentationMode().get(), frame, control))
+            .directory(getProjectDirectory().get().getAsFile()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         if (!awaitFirstFrame(process, frame)) throw new IOException("TotalCross preview coordinator exited before its first frame: " + log);
         Files.writeString(session, Files.readString(session).replaceFirst("}$",
             ",\"pid\":" + process.pid() + "}"));
@@ -128,7 +126,5 @@ public abstract class TotalCrossPreviewTask extends DefaultTask {
         process.destroyForcibly();
         return false;
     }
-
-    private java.io.File projectDirectory() { return getProject().getProjectDir(); }
 
 }

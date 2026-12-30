@@ -19,6 +19,13 @@ def releaseMode = providers.gradleProperty('releaseMode').map { it.toBoolean() }
 def toolingRepository = providers.gradleProperty('toolingRepository')
 version = pluginVersion.get()
 
+tasks.named('processResources') {
+    inputs.property('pluginVersion', pluginVersion)
+    filesMatching('com/totalcross/gradle/plugin-version.properties') {
+        expand(pluginVersion: pluginVersion.get())
+    }
+}
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(17)

@@ -109,7 +109,7 @@ class TotalCrossPluginFunctionalTest {
         String application = buildScript(repository, sdkHome, "com.totalcross.application")
                 .replace("externalResources.from('asset.txt')", "");
         Files.writeString(build, application + "dependencies { implementation project(':SampleLib') }\n");
-        runPackage();
+        cached(":totalcrossPackage");
         Path tcz = library.resolve("build/totalcross/SampleLib.tcz");
         assertLibrary(library.resolve("build/libs/SampleLib.jar"), tcz);
         Path output = projectDirectory.resolve("build/totalcross");
@@ -135,6 +135,40 @@ class TotalCrossPluginFunctionalTest {
     private void runPackage() {
         GradleRunner.create().withProjectDir(projectDirectory.toFile()).withPluginClasspath()
                 .withArguments(":totalcrossPackage", "--stacktrace").build();
+    }
+
+    private void cached(String... tasks) {
+        var args = new java.util.ArrayList<>(List.of(tasks));
+        args.addAll(List.of("--configuration-cache", "--configuration-cache-problems=fail",
+                "--offline", "--stacktrace", "--warning-mode", "all", "-Ptotalcross-preview.noLaunch=true"));
+        for (int i = 0; i < 2; i++) {
+            String output = GradleRunner.create().withProjectDir(projectDirectory.toFile())
+                    .withPluginClasspath().withArguments(args).build().getOutput();
+            assertFalse(output.contains("Invocation of Task.project"), output);
+            assertTrue(output.contains("Configuration cache entry " + (i == 0 ? "stored" : "reused")), output);
+        }
+    }
+
+    @Test
+    void cachesLocalSdkOverrideAndPreviewTasks() throws Exception {
+        Path sdk = projectDirectory.resolve("SDK local ç");
+        Path local = createFakeDeployJar(Files.createDirectories(projectDirectory.resolve("JAR local ç"))
+                .resolve("development.jar"), "development");
+        Files.writeString(projectDirectory.resolve("settings.gradle"), "rootProject.name='App'\n");
+        Files.createDirectories(projectDirectory.resolve("src/main/java"));
+        Files.writeString(projectDirectory.resolve("src/main/java/App.java"), "public class App extends totalcross.ui.Control {}");
+        Files.writeString(projectDirectory.resolve("build.gradle"),
+                buildScript(projectDirectory.resolve("empty"), sdk, "com.totalcross.application")
+                        .replace("externalResources.from('asset.txt')", ""));
+        String override = "-Ptotalcross.sdkJar=" + local;
+        cached("assemble", override);
+        assertEquals("development", Files.readString(projectDirectory.resolve("build/totalcross/deploy.source")));
+        cached("totalcrossPreview", override);
+        cached("totalcrossRun", override);
+        cached("totalcrossPreviewStop", override);
+        String model = Files.readString(projectDirectory.resolve("build/totalcross/project-model.json"));
+        assertTrue(model.contains("development.jar"));
+        assertFalse(model.contains("totalcross-sdk-7.3.0.jar"));
     }
 
     private static void assertLibrary(Path applicationJar, Path tcz) throws IOException {
@@ -224,13 +258,17 @@ class TotalCrossPluginFunctionalTest {
         Files.writeString(projectDirectory.resolve("settings.gradle"), "rootProject.name = 'conversion-app'\n");
         Files.writeString(projectDirectory.resolve("build.gradle"), "plugins { id 'com.totalcross.application' }\n");
 
-        var result = GradleRunner.create().withProjectDir(projectDirectory.toFile()).withPluginClasspath()
-                .withArguments("totalcrossConvertProject", "--stacktrace").build();
+        cached("totalcrossConvertProject");
 
         Path plan = projectDirectory.resolve("build/totalcross/conversion-plan.json");
-        assertTrue(result.getOutput().contains("TotalCross conversion plan"));
         assertTrue(Files.isRegularFile(plan));
         assertTrue(Files.readString(plan).contains("example.App"));
+
+        Files.writeString(projectDirectory.resolve("build.gradle"),
+                "plugins { id 'com.totalcross.application' }\ntotalcrossConvertProject { mode = 'APPLY' }\n");
+        var failed = GradleRunner.create().withProjectDir(projectDirectory.toFile()).withPluginClasspath()
+                .withArguments("totalcrossConvertProject", "--offline", "--warning-mode", "all").buildAndFail();
+        assertTrue(failed.getOutput().contains("Set selectedSdkVersion"), failed.getOutput());
     }
 
     @Test
@@ -318,6 +356,18 @@ class TotalCrossPluginFunctionalTest {
     }
 
     private String buildScript(Path repository, Path sdkHome, String pluginId, Path deploySdkJar) {
+        try {
+            Path dist = Files.createDirectories(sdkHome.resolve("dist"));
+            if (!Files.exists(dist.resolve("totalcross-sdk.jar"))) {
+                createFakeDeployJar(dist.resolve("totalcross-sdk.jar"), "distribution");
+            }
+            Path vm = Files.createDirectories(dist.resolve("vm"));
+            Files.createDirectories(vm.resolve("linux"));
+            for (String name : List.of("linux/libtcvm.so", "TCUI.tcz", "TCFont.tcz",
+                    "tc.base.lang.tcz", "tc.base.misc.tcz", "tc.base.util.tcz")) Files.writeString(vm.resolve(name), "fixture");
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
         String javaHome = System.getProperty("java.home").replace("\\", "\\\\");
         String deploySdkJarConfiguration = deploySdkJar == null
                 ? ""
@@ -378,13 +428,21 @@ class TotalCrossPluginFunctionalTest {
                     }
                 }
                 """.formatted(sourceMarker));
-        int result = ToolProvider.getSystemJavaCompiler().run(null, null, null, "-d", classes.toString(), source.toString());
+        Path ui = Files.createDirectories(source.getParent().resolveSibling("ui"));
+        Path main = Files.writeString(ui.resolve("MainWindow.java"), "package totalcross.ui; public class MainWindow {}");
+        Path control = Files.writeString(ui.resolve("Control.java"), "package totalcross.ui; public class Control {}");
+        int result = ToolProvider.getSystemJavaCompiler().run(null, null, null, "-d", classes.toString(),
+                source.toString(), main.toString(), control.toString());
         if (result != 0) throw new IOException("Could not compile fake tc.Deploy");
         Files.createDirectories(target.getParent());
         try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(target))) {
-            Path classFile = classes.resolve("tc/Deploy.class");
-            jar.putNextEntry(new JarEntry("tc/Deploy.class"));
-            Files.copy(classFile, jar);
+            for (String name : List.of("tc/Deploy.class", "totalcross/ui/MainWindow.class", "totalcross/ui/Control.class")) {
+                jar.putNextEntry(new JarEntry(name));
+                Files.copy(classes.resolve(name), jar);
+                jar.closeEntry();
+            }
+            jar.putNextEntry(new JarEntry("META-INF/maven/com.totalcross/totalcross-sdk/pom.properties"));
+            jar.write("groupId=com.totalcross\nartifactId=totalcross-sdk\nversion=7.3.0\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             jar.closeEntry();
         }
         return target;

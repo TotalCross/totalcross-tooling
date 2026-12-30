@@ -4,13 +4,16 @@ package com.totalcross.gradle;
 
 import com.totalcross.tooling.preview.PreviewProcessTerminator;
 import org.gradle.api.DefaultTask;
+import org.gradle.api.file.RegularFileProperty;
+import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
 @DisableCachingByDefault(because = "Stopping a preview changes an external process")
 public abstract class TotalCrossPreviewStopTask extends DefaultTask {
+    @Internal public abstract RegularFileProperty getSessionFile();
     @TaskAction public void stopPreview() throws java.io.IOException {
-        var file = getProject().getLayout().getBuildDirectory().file("totalcross/preview-session.json").get().getAsFile().toPath();
+        var file = getSessionFile().get().getAsFile().toPath();
         if (PreviewProcessTerminator.stop(file)) getLogger().lifecycle("TotalCross preview session stopped");
     }
 }
