@@ -50,14 +50,14 @@ needed for the plugin itself. Its shared modules must be resolvable. To also pub
 
     ./gradlew publishToMavenLocal
 
-This publishes `com.totalcross:totalcross-gradle-plugin:3.0.0-beta.1` and the
+This publishes `com.totalcross:totalcross-gradle-plugin:3.0.0` and the
 markers for `com.totalcross.application` and `com.totalcross.library`.
 
 ## Applying the plugin
 
     plugins {
         id 'java'
-        id 'com.totalcross.application' version '3.0.0-beta.1'
+        id 'com.totalcross.application' version '3.0.0'
     }
 
     repositories {

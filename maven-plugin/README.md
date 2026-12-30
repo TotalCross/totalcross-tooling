@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # TotalCross Maven Plugin
 
-Use Maven with JDK 17, plugin version `3.0.0-beta.1` and the published
+Use Maven with JDK 17, plugin version `3.0.0` and the published
 `com.totalcross:totalcross-sdk:7.3.0` dependency. Once the plugin is
 configured, start the standalone preview with `mvn compile totalcross:preview`.
 It opens a separate window on a graphical desktop. On headless hosts the
@@ -31,7 +31,7 @@ catalog or an explicit `totalcross.jdkPath` override. SDK 7.3.0 uses JDK 17.
 
 ## Migrating from 2.0.4
 
-Pin `com.totalcross:totalcross-maven-plugin:3.0.0-beta.1`. The older local
+Pin `com.totalcross:totalcross-maven-plugin:3.0.0`. The older local
 2.0.4-beta.1 sorts below the published 2.0.4. Check `mvn -v` first. The
 plugin now loads Java 17 classes (major 61, previously 52). A Maven JVM
 on Java 11 fails before the plugin can select a deployer. Changing

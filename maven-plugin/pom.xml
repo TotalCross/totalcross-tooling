@@ -41,7 +41,7 @@
     </scm>
 
     <properties>
-		<revision>3.0.0-beta.1</revision>
+		<revision>3.0.0</revision>
 		<tooling.version>${revision}</tooling.version>
 		<tooling.repository></tooling.repository>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
