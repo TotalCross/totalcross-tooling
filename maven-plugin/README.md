@@ -54,6 +54,72 @@ new goal skips conversion. A release 8 lambda fixture stayed at major 52,
 where 2.0.4 produced major 51. Check any downstream Java 7 assumptions.
 The run, preview and preview-stop goals are additional entry points.
 
+When migrating a project with a custom SDK, check the dependency used by
+the compiler. Earlier packaging could pick up the deployer under `dist/`.
+Version 3.0.0 uses the compiled SDK dependency by default. Specify
+`totalcross.deploySdkJar` if you need to keep a separate deployer.
+
+## Testing a local SDK
+
+[The example POM](examples/local-sdk/pom.xml) selects one SDK at Maven model
+construction time. Use it directly, or copy your application's POM beside
+the original as `pom.local.xml`, move its SDK declaration into the two
+alternative profiles shown in the example and use `mvn -f pom.local.xml`.
+Keep this file local. Maven has already selected the compile dependencies
+by the time a plugin goal runs. Passing `totalcross.sdkJar` alone to a
+project without a matching dependency fails the check in the plugin.
+
+Run these examples from `maven-plugin/` with JDK 17. For the normal Maven
+dependency, set `totalcross.sdkVersion` to the published or locally installed
+version. The default in the sample is 7.3.0. To try a source build with
+its own dependencies, first install its JAR and matching POM in a private
+Maven repository. Use the same repository for subsequent commands.
+
+    mvn -f examples/local-sdk/pom.xml -Dmaven.repo.local="$M2" \
+        org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file \
+        -Dfile="$SDK_JAR" -DpomFile="$SDK_POM"
+    mvn -f examples/local-sdk/pom.xml -Dmaven.repo.local="$M2" \
+        -Dtotalcross.sdkVersion=7.3.2-SNAPSHOT compile totalcross:preview
+
+For an uninstalled SDK, use the absolute JAR path. The example activates
+the system-scope profile and uses the 7.3.0 POM to obtain runtime support
+libraries. Use a suitable support POM if your build changes the dependency
+graph. Keep this approach for local application testing. A system path
+is machine-specific and unsuitable for a published library POM.
+
+    mvn -f examples/local-sdk/pom.xml -Dtotalcross.sdkJar="$SDK_JAR" \
+        -Dtotalcross.sdkVersion=7.3.2-RC1 compile totalcross:preview
+    mvn -o -f examples/local-sdk/pom.xml -Dtotalcross.sdkJar="$SDK_JAR" \
+        -Dtotalcross.sdkVersion=7.3.2-RC1 -Dtotalcross.home="$TC_HOME" \
+        -Dtotalcross.jdkPath="$JAVA_HOME" clean package
+
+Use a version matching the JAR metadata. Set it explicitly for development
+builds without version metadata. Preview and run include the selected SDK
+even for system or provided scope. Compilation and simulation need the JAR
+and its dependencies. Native packaging additionally requires VM files,
+templates and TCZs. `totalcross.home` overrides `totalcross.totalcrossHome`
+(the XML parameter is `totalcrossHome`). Point it at the distribution root
+containing `dist/` and `etc/`. Explicit selection permits testing compatible
+native resources with a different build and reports a warning for a mismatch.
+Use `-Dtotalcross.deploySdkJar="$DEPLOY_JAR"` to override only the deployer.
+
+Use only trusted inputs for local and CI builds. Metadata and structural
+checks establish capabilities, without authenticating code. With no explicit
+home the plugin resolves a managed distribution. Offline mode (`-o`) needs
+an intact verified cache or explicit native home for packaging, plus cached
+Maven dependencies, plugins and required tools. Set `totalcross.jdkPath`
+to select an existing compatible JDK.
+
+The offline example check uses a fresh directory, a populated private
+repository and matching Maven settings. It runs clean and incremental
+packaging, compares the two ARM application TCZs and validates the preview
+and run models with launch disabled. Append `--repository-mode` to verify a
+resolved dependency and supply its local repository path as `--jar`.
+
+    python3 examples/local-sdk/verify.py --work "$NEW_DIR" --repository "$M2" \
+        --settings "$SETTINGS" --native "$TC_HOME" --jar "$SDK_JAR" \
+        --version 7.3.2-RC1
+
 ## Cross-build library check
 
 Use a fresh work directory, isolated GRADLE_USER_HOME and Maven cache,

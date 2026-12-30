@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Copyright (C) 2026 Amalgam Solucoes em TI Ltda.
+SPDX-License-Identifier: Apache-2.0
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.totalcross.example</groupId>
+    <artifactId>App</artifactId>
+    <version>1.0.0</version>
+    <properties>
+        <totalcross.sdkVersion>7.3.0</totalcross.sdkVersion>
+        <maven.compiler.release>8</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+    <profiles>
+        <profile>
+            <id>repository-sdk</id>
+            <activation><property><name>!totalcross.sdkJar</name></property></activation>
+            <dependencies>
+                <dependency>
+                    <groupId>com.totalcross</groupId>
+                    <artifactId>totalcross-sdk</artifactId>
+                    <version>${totalcross.sdkVersion}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>standalone-sdk</id>
+            <activation><property><name>totalcross.sdkJar</name></property></activation>
+            <dependencies>
+                <dependency>
+                    <groupId>com.totalcross</groupId>
+                    <artifactId>totalcross-sdk</artifactId>
+                    <version>${totalcross.sdkVersion}</version>
+                    <scope>system</scope>
+                    <systemPath>${totalcross.sdkJar}</systemPath>
+                </dependency>
+                <!-- Resolve support libraries from a compatible POM without its binary SDK. -->
+                <dependency>
+                    <groupId>com.totalcross</groupId>
+                    <artifactId>totalcross-sdk</artifactId>
+                    <version>7.3.0</version>
+                    <type>pom</type>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+    <build>
+        <finalName>App</finalName>
+        <plugins>
+            <plugin>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+            </plugin>
+            <plugin>
+                <groupId>com.totalcross</groupId>
+                <artifactId>totalcross-maven-plugin</artifactId>
+                <version>3.0.0</version>
+                <configuration>
+                    <platforms><platform>linux-arm</platform></platforms>
+                </configuration>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>package</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
