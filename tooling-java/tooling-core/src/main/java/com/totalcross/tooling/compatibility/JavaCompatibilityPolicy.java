@@ -64,7 +64,7 @@ public final class JavaCompatibilityPolicy {
     }
 
     private static boolean isBefore730(String version) {
-        String[] parts = version.split("[.-]", 4);
+        String[] parts = version.split("[.+-]", 4);
         if (parts.length < 3) throw new IllegalArgumentException(
                 "TotalCross SDK version must use major.minor.patch format: " + version);
         try {
