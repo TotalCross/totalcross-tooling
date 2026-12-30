@@ -22,6 +22,13 @@ type JavaApi = { serverRunning?: () => Promise<unknown>; isTestFile?: (uri: stri
 const key = (name: string) => `org.eclipse.jdt.ls.core.${name}`;
 const resolvePaths = (root: string, value: unknown): string[] => Array.isArray(value) ? [...new Set(value.filter((x): x is string => typeof x === 'string').map(x => path.resolve(root, x)))] : [];
 
+// Central 7.3.0 and Packages run 52668610488, artifact 18207580816.
+// Keep the byte check independent of the filename and local Maven cache.
+export function isQualifiedPreviewSdk(sha256: string): boolean {
+    return sha256 === 'c742dfb2093c57a99ca3adc126077883d98b71809acdad4e7f920c2a0fa08bc6'
+        || sha256 === 'ebda1853b99d9fd9a240d35af4189f8f032f2a870b8496be4c4d9e4c8cee8241';
+}
+
 export async function resolveIdeModel(uri: vscode.Uri): Promise<IdeModel> {
     const root = vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath ?? path.dirname(uri.fsPath);
     const ext = vscode.extensions.getExtension<JavaApi>('redhat.java');
@@ -71,10 +78,10 @@ export async function resolveIdeModel(uri: vscode.Uri): Promise<IdeModel> {
         if (typeof javaHome !== 'string' || !javaHome) return fallback('Select a project JDK in Java runtime settings.');
         const java = path.join(javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
         const sdk = [...new Set([...classpath, ...modulepath])].filter(file => /^totalcross-sdk-.*[.]jar$/.test(path.basename(file)));
-        if (sdk.length !== 1 || !outputs.length) return fallback('Wait for Java import and check the TotalCross SDK 7.3.0 dependency.');
-        if (createHash('sha256').update(await fs.readFile(sdk[0])).digest('hex') !==
-            'c742dfb2093c57a99ca3adc126077883d98b71809acdad4e7f920c2a0fa08bc6') {
-            return fallback('This preview requires the published Maven Central TotalCross SDK 7.3.0.');
+        if (sdk.length !== 1 || !outputs.length) return fallback('Wait for Java import and check for exactly one TotalCross SDK dependency.');
+        const digest = createHash('sha256').update(await fs.readFile(sdk[0])).digest('hex');
+        if (!isQualifiedPreviewSdk(digest)) {
+            return fallback('Unrecognized TotalCross SDK. Use the verified 7.3.0 or 7.3.1 JAR for this preview.');
         }
         for (const entry of classpath) {
             if (!entry.endsWith('.jar') && (await fs.stat(entry).catch(() => undefined))?.isDirectory()) outputs.push(entry);

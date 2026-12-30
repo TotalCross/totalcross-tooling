@@ -185,8 +185,9 @@ See [NOTICE](NOTICE) for attribution and provenance details.
 ## Pre-release compatibility
 
 This 0.1.0 prerelease ships tooling-cli 3.0.0-beta.1. Its generated Gradle
-projects use the coordinated 3.0.0-beta.1 plugin. SDK 7.3.0 is the tested
-baseline. Install Red Hat Java in Standard mode for integrated preview.
+projects use the coordinated 3.0.0-beta.1 plugin. SDK 7.3.0 is the minimum. This build checks the exact SDK JAR against
+the 7.3.0 Central artifact or the qualified 7.3.1 Packages build.
+Locally rebuilt or modified SDK JARs are rejected. Install Red Hat Java in Standard mode for integrated preview.
 Changing the preview device profile starts a fresh worker and restores
 the selected component. Transient application state resets. Narrowing
 the editor panel scales the canvas and maps clicks to the original device.
