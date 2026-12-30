@@ -25,7 +25,7 @@
       "publisher": "TotalCross",
       "name": "vscode-totalcross",
       "prerelease": true,
-      "iteration": 10,
+      "iteration": 11,
       "reservedStable": "0.2.0",
       "compatibleTooling": [
         "3.0.0-beta.1"
@@ -39,13 +39,13 @@
   },
   "commits": {
     "totalcross": null,
-    "totalcrossTooling": "3b507570b9423180de482e6e34ed542722826dea",
-    "baseTooling": "b34f566b1e56621522b36e7038a324372b1c6570",
+    "totalcrossTooling": "83c81cf5080f51c9d6f743cec7cb1636277ff2bd",
+    "baseTooling": "a7f287a96cbe03361564f19139fa0f4782c76451",
     "javaArtifacts": "a3ae1f4b8137137f5d86bf5e2970b0a7ff0f7414",
     "knowCodeXML": "139042e830d854e9f20fd08171d38d3d0b523147"
   },
   "branches": {
-    "totalcrossTooling": "codex/preview10"
+    "totalcrossTooling": "codex/preview11"
   },
   "schemas": {
     "protocol": 1,
@@ -103,7 +103,7 @@
     "com.totalcross.knowcode:KnowCodeXML:2.0.0:javadoc": "691aba3bbfb4fdcacb6d7c8c4ae959e2bff76006c6895e06b4e3af27b74c91c5",
     "com.totalcross.knowcode:KnowCodeXML:2.0.0:sources": "f1ccdf82cc5be83ff8110620742dc90abb0f24fcb36cb3a6e82a975fc6945761",
     "com.totalcross.knowcode:KnowCodeXML:2.0.0": "71a1542ca2d1ebc1dd25460660c09d1213234025dec8bf76abdc3aa301570640",
-    "vscode-totalcross/totalcross-vscode-0.1.0-preview.10.vsix:0.1.0": "a872f129df48a20b7aa696988bd34e6834a46367115284059e2f907f1416eda6"
+    "vscode-totalcross/totalcross-vscode-0.1.0-preview.11.vsix:0.1.0": "7077ee9dd0a89ce2682c016cbdcd7108d38df2de674418fac997e334e452a1e3"
   },
   "externalDependencies": {
     "com.totalcross:totalcross-annotations:1.0.0": {
@@ -113,9 +113,9 @@
     }
   },
   "publication": {
-    "staging": "Unsigned local distribution of eleven components and 46 primaries. See 08Z.",
+    "staging": "Unsigned frozen set of 46 primaries. See 08ZA for the additional SDK qualification.",
     "public": "Suspended. Manual acceptance and separate authorization required.",
-    "future": "Reuse the accepted bytes for the 7.3.1 review and add four verified SDK primaries only then."
+    "future": "Keep SDK approval independent. Require explicit authorization before distribution."
   },
   "stagedFiles": {
     "com/totalcross/application/com.totalcross.application.gradle.plugin/3.0.0-beta.1/com.totalcross.application.gradle.plugin-3.0.0-beta.1.pom": "05d6e864050cb06b4d3d6d4b23046b1d7fc731160f15e057464da4f0f8087a40",
@@ -182,5 +182,14 @@
     "manifestSha256": "1d89c200d9eb710730d16154710f3d4ef739a4290715d654451a6da417e52243",
     "preliminaryZipSha256": "025e2497e026c7f3ff81e1886a887f9590d4c4c43670d7e266a1a24cbbd1c39b",
     "approval": "Local evaluation only"
+  },
+  "qualification": {
+    "additionalSdk": "7.3.1",
+    "source": "7dfbfc93fa6123dd651dcdc997927595c0066c27",
+    "run": 52668610488,
+    "artifact": 18207580816,
+    "jarSha256": "ebda1853b99d9fd9a240d35af4189f8f032f2a870b8496be4c4d9e4c8cee8241",
+    "jointManifestSha256": "2566f5d7bf8fbdde4d30b59445fcf3ee15c6975ebaba5f2d39a9f07c959a1cac",
+    "jointPrimaries": 50
   }
 }
