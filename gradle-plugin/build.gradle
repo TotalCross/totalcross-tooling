@@ -142,49 +142,62 @@ tasks.register('validatePluginPortalMetadata') {
             tasks.named('generatePomFileForLibraryPluginMarkerMavenPublication'),
             tasks.named('generatePomFileForPluginMavenPublication')
 
+    // Snapshot the declaration while configuring the task. Keep the action
+    // independent of Project, its layout and the plugin development extension.
+    def release = releaseMode.get()
+    def publishedVersion = pluginVersion.get()
+    def publishedGroup = project.group.toString()
+    def website = gradlePlugin.website.orNull
+    def vcsUrl = gradlePlugin.vcsUrl.orNull
+    def markers = ['application', 'library'].collect { name ->
+        def declared = gradlePlugin.plugins.getByName(name)
+        def marker = name + 'PluginMarkerMaven'
+        def file = layout.buildDirectory.file("publications/${marker}/pom-default.xml")
+        inputs.file(file)
+        [name: name, id: 'com.totalcross.' + name, file: file.get().asFile,
+         declaration: [id: declared.id, displayName: declared.displayName,
+                       description: declared.description, tags: declared.tags.getOrElse([] as Set)]]
+    }
+
     doLast {
-        if (releaseMode.get() && version.toString().toUpperCase().contains('SNAPSHOT')) {
-            throw new GradleException("Plugin Portal release version must not be a SNAPSHOT: ${version}")
+        if (release && publishedVersion.toUpperCase().contains('SNAPSHOT')) {
+            throw new GradleException("Plugin Portal release version must not be a SNAPSHOT: ${publishedVersion}")
         }
-        if (!(version.toString() ==~ /[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?/)) {
-            throw new GradleException("Plugin version is not normalized: ${version}")
+        if (!(publishedVersion ==~ /[0-9]+[.][0-9]+[.][0-9]+(?:-[A-Za-z0-9.-]+)?/)) {
+            throw new GradleException("Plugin version is not normalized: ${publishedVersion}")
         }
 
-        def expected = [
-            application: [id: 'com.totalcross.application', marker: 'applicationPluginMarkerMaven'],
-            library: [id: 'com.totalcross.library', marker: 'libraryPluginMarkerMaven']
-        ]
-        expected.each { name, values ->
-            def declaration = gradlePlugin.plugins.getByName(name)
+        markers.each { values ->
+            def name = values.name
+            def declaration = values.declaration
             [declaration.id, declaration.displayName, declaration.description,
-             gradlePlugin.website.orNull, gradlePlugin.vcsUrl.orNull].each { value ->
+             website, vcsUrl].each { value ->
                 if (!value || value.toString().trim().isEmpty()) {
                     throw new GradleException("Plugin Portal metadata is incomplete for ${name}")
                 }
             }
-            if (!declaration.tags.present || declaration.tags.get().isEmpty()) {
+            if (declaration.tags.isEmpty()) {
                 throw new GradleException("Plugin Portal tags are missing for ${name}")
             }
-            def pomFile = layout.buildDirectory.file(
-                "publications/${values.marker}/pom-default.xml").get().asFile
+            def pomFile = values.file
             if (!pomFile.isFile()) {
                 throw new GradleException("Generated marker POM is missing: ${pomFile}")
             }
             def pom = new XmlSlurper(false, false).parse(pomFile)
             def expectedArtifact = "${values.id}.gradle.plugin"
             if (pom.groupId.text() != values.id || pom.artifactId.text() != expectedArtifact ||
-                    pom.version.text() != version.toString()) {
+                    pom.version.text() != publishedVersion) {
                 throw new GradleException("Marker coordinates do not match ${values.id}: ${pomFile}")
             }
             def implementation = pom.dependencies.dependency
-            if (implementation.size() != 1 || implementation.groupId.text() != project.group.toString() ||
+            if (implementation.size() != 1 || implementation.groupId.text() != publishedGroup ||
                     implementation.artifactId.text() != 'totalcross-gradle-plugin' ||
-                    implementation.version.text() != project.version.toString() || declaration.id != values.id) {
+                    implementation.version.text() != publishedVersion || declaration.id != values.id) {
                 throw new GradleException("Marker implementation link is incorrect: ${pomFile}")
             }
             logger.lifecycle("Validated Plugin Portal declaration and marker for ${values.id}")
         }
-        logger.lifecycle("Validated release version ${version}; no publication performed")
+        logger.lifecycle("Validated release version ${publishedVersion}; no publication performed")
     }
 }
 
