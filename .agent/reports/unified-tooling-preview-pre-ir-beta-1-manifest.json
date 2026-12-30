@@ -25,7 +25,7 @@
       "publisher": "TotalCross",
       "name": "vscode-totalcross",
       "prerelease": true,
-      "iteration": 11,
+      "iteration": 12,
       "reservedStable": "0.2.0",
       "compatibleTooling": [
         "3.0.0-beta.1"
@@ -39,13 +39,13 @@
   },
   "commits": {
     "totalcross": null,
-    "totalcrossTooling": "83c81cf5080f51c9d6f743cec7cb1636277ff2bd",
-    "baseTooling": "a7f287a96cbe03361564f19139fa0f4782c76451",
+    "totalcrossTooling": "ca45c1cde2984bbf223d710bef38a0d24e91bb1f",
+    "baseTooling": "eb94224ea6b1970cb546eb29bfc5c97fe3577b17",
     "javaArtifacts": "a3ae1f4b8137137f5d86bf5e2970b0a7ff0f7414",
     "knowCodeXML": "139042e830d854e9f20fd08171d38d3d0b523147"
   },
   "branches": {
-    "totalcrossTooling": "codex/preview11"
+    "totalcrossTooling": "codex/preview12"
   },
   "schemas": {
     "protocol": 1,
@@ -103,7 +103,7 @@
     "com.totalcross.knowcode:KnowCodeXML:2.0.0:javadoc": "691aba3bbfb4fdcacb6d7c8c4ae959e2bff76006c6895e06b4e3af27b74c91c5",
     "com.totalcross.knowcode:KnowCodeXML:2.0.0:sources": "f1ccdf82cc5be83ff8110620742dc90abb0f24fcb36cb3a6e82a975fc6945761",
     "com.totalcross.knowcode:KnowCodeXML:2.0.0": "71a1542ca2d1ebc1dd25460660c09d1213234025dec8bf76abdc3aa301570640",
-    "vscode-totalcross/totalcross-vscode-0.1.0-preview.11.vsix:0.1.0": "7077ee9dd0a89ce2682c016cbdcd7108d38df2de674418fac997e334e452a1e3"
+    "vscode-totalcross/totalcross-vscode-0.1.0-preview.12.vsix:0.1.0": "4b9b38a91ef1adf4421b12142d034bb62f70150caf16cd85d297eddc72ab51ce"
   },
   "externalDependencies": {
     "com.totalcross:totalcross-annotations:1.0.0": {
@@ -113,7 +113,7 @@
     }
   },
   "publication": {
-    "staging": "Unsigned frozen set of 46 primaries. See 08ZA for the additional SDK qualification.",
+    "staging": "Unsigned frozen set of 46 primaries. See 08ZB for the additional SDK qualification.",
     "public": "Suspended. Manual acceptance and separate authorization required.",
     "future": "Keep SDK approval independent. Require explicit authorization before distribution."
   },
@@ -190,6 +190,7 @@
     "artifact": 18207580816,
     "jarSha256": "ebda1853b99d9fd9a240d35af4189f8f032f2a870b8496be4c4d9e4c8cee8241",
     "jointManifestSha256": "2566f5d7bf8fbdde4d30b59445fcf3ee15c6975ebaba5f2d39a9f07c959a1cac",
-    "jointPrimaries": 50
+    "jointPrimaries": 50,
+    "runtimePolicy": "Use local SDK metadata and capabilities from the 7.3.0 line onward. Digests identify qualification inputs only."
   }
 }
