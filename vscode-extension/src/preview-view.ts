@@ -156,7 +156,8 @@ button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:
 body[data-state="error"] canvas{filter:grayscale(.45) brightness(.68)}
 body:not([data-state="current"]) #stage{pointer-events:none}
 @media (forced-colors:active){body[data-state="error"] canvas{filter:grayscale(1);outline:2px solid CanvasText}}
-canvas:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:-1px}
+#keyboard{position:absolute;top:0;left:50%;width:1px;height:1px;opacity:0;pointer-events:none;padding:0;border:0}
+#keyboard:focus-visible+canvas{outline:1px solid var(--vscode-focusBorder);outline-offset:-1px}
 body[data-state="error"] #frame{pointer-events:none}
 </style></head><body data-state="waiting"><header><span id="status" role="status"></span>
 ${tool('refresh', 'Refresh', 'M20 5v6h-6 M20 11a8 8 0 1 0-2 7')}
@@ -167,10 +168,13 @@ ${tool('more', 'More actions', 'M5 12h.5 M12 12h.5 M19 12h.5', 'aria-controls="a
 <button id="openConfig">Preview configuration</button><button id="selectMain">Select MainWindow</button>
 </div></header>
 <div id="stale" role="alert" aria-live="assertive" hidden><strong></strong><div id="detail"></div><span>Showing the last successful preview.</span><button id="problems">Show Problems</button></div>
-<div id="stage"><span id="feedback" role="status" aria-live="polite"></span><canvas width="1" height="1" id="frame" tabindex="0" aria-label="TotalCross Live Preview"></canvas></div>
+<div id="stage"><span id="feedback" role="status" aria-live="polite"></span>
+<textarea id="keyboard" aria-label="TotalCross Live Preview keyboard" autocomplete="off" autocapitalize="off" spellcheck="false" disabled></textarea>
+<canvas width="1" height="1" id="frame" aria-label="TotalCross Live Preview"></canvas></div>
 <script nonce="${nonce}">
 const api=acquireVsCodeApi(), canvas=document.getElementById('frame'), ctx=canvas.getContext('2d');
 let revision=0, rejected=-1, selection='';
+const keyboard=document.getElementById('keyboard');
 const feedback=document.getElementById('feedback');
 let manual=false, feedbackTimer;
 function clearFeedback(){clearTimeout(feedbackTimer);feedback.textContent='';}
@@ -212,8 +216,9 @@ function state(value,problem){
    stale.querySelector('span').textContent=value==='error'?'Showing the last successful preview.':'No preview available yet.';
  }
  if(value!=='current')releaseInput();
+ keyboard.disabled=value!=='current';
 }
-function releaseInput(){for(const code of held)key(code,false,0);held.clear();for(const [id,values] of pointers){api.postMessage({command:'pointer',revision,values:[values[0],values[1],values[2],false]});if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}pointers.clear();canvas.blur();}
+function releaseInput(){releaseKeys();for(const [id,values] of pointers){api.postMessage({command:'pointer',revision,values:[values[0],values[1],values[2],false]});if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}pointers.clear();keyboard.blur();}
 window.addEventListener('message',async ({data:m})=>{
  if(m.type==='release-input')releaseInput();
  if(m.type==='intent' && m.revision>=revision){
@@ -274,23 +279,79 @@ function point(e,down){
  if(down!==undefined)api.postMessage({command:'pointer',revision,values});
  return values;
 }
-canvas.onpointerdown=e=>{if(document.body.dataset.state!=='current')return;canvas.focus();canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,point(e,true));};
+canvas.onpointerdown=e=>{if(document.body.dataset.state!=='current')return;e.preventDefault();keyboard.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,point(e,true));};
 // SDK 7.3.0 accepts press and release only. Never translate a drag into repeated presses.
 canvas.onpointermove=e=>{if(pointers.has(e.pointerId))pointers.set(e.pointerId,point(e));};
 canvas.onpointerup=canvas.onpointercancel=e=>{if(pointers.has(e.pointerId)){point(e,false);pointers.delete(e.pointerId);}};
 canvas.oncontextmenu=e=>e.preventDefault();
-const held=new Set();
+const held=new Map();
+const special=new Map([
+ ['PageUp',-1000],['PageDown',-1001],['Home',-1002],['End',-1003],
+ ['ArrowUp',-1004],['ArrowDown',-1005],['ArrowLeft',-1006],['ArrowRight',-1007],
+ ['Insert',-1008],['Enter',-1009],['Backspace',-1011],['Escape',-1012],['Delete',-1013]
+]);
 function key(code,down,modifiers){api.postMessage({command:'key',revision,values:[code,down,modifiers]});}
-canvas.onkeydown=canvas.onkeyup=e=>{
+function releaseKeys(){
+ for(const [code,mask] of held.values())key(code,false,mask);
+ held.clear();
+ composing=false;
+ keyboard.value='';
+}
+function character(value){
+ if(!value||value.length!==1)return;
+ const c=value.charCodeAt(0);
+ if(c>=32 && (c<127||c>=160) && !(c>=0xd800 && c<=0xdfff))return c;
+}
+let composing=false;
+// Chromium only starts an IME session on an editable target. Leave the
+// preedit text there until commit. The SDK owns the actual text and cursor.
+function commitText(value){
+ keyboard.value='';
  if(document.body.dataset.state!=='current')return;
- e.preventDefault();
- const down=e.type==='keydown';
- // SpecialKeys.BACKSPACE in SDK 7.3.0. A release must use the same translation.
- const code=e.key==='Backspace'||e.keyCode===8?-1011:e.keyCode;
- if(down)held.add(code);else if(!held.delete(code))return;
- key(code,down,+e.shiftKey+2*e.ctrlKey+4*e.altKey);
+ for(const ch of value.normalize('NFC')){
+   const c=character(ch);
+   if(c!==undefined){key(c,true,0);key(c,false,0);}
+ }
+}
+keyboard.addEventListener('compositionstart',()=>{
+ composing=document.body.dataset.state==='current';
+});
+keyboard.addEventListener('compositionend',e=>{
+ if(!composing)return;
+ composing=false;
+ commitText(e.data||'');
+});
+keyboard.oninput=e=>{
+ if(composing||e.isComposing)return;
+ // Layouts may insert text without a printable keydown. Ignore clipboard
+ // and composition updates. Printable keydowns cancel the default insertion.
+ if(e.inputType==='insertText')commitText(keyboard.value);
+ else keyboard.value='';
 };
-canvas.onblur=releaseInput;
+keyboard.onkeydown=keyboard.onkeyup=e=>{
+ if(document.body.dataset.state!=='current')return;
+ // Physical identity survives a Shift release before the corresponding keyup.
+ const id=e.code||e.keyCode||e.key;
+ const previous=held.get(id);
+ if(e.type==='keyup'){
+   if(previous){held.delete(id);key(previous[0],false,previous[1]);}
+   return;
+ }
+ if(composing||e.isComposing||e.keyCode===229||e.metaKey)return;
+ const altGraph=e.getModifierState?.('AltGraph');
+ if(e.ctrlKey&&!altGraph)return;
+ // Tab stays available to move focus out of the webview.
+ const printable=character(e.key);
+ const code=printable??special.get(e.key)??(!e.key&&e.keyCode===8?-1011:undefined);
+ if(code===undefined)return;
+ // Edit rejects text with ALT or CONTROL set. AltGr and Option can produce text.
+ const mask=(e.shiftKey?4:0)|(printable===undefined&&e.altKey?1:0);
+ e.preventDefault();
+ if(previous&&(previous[0]!==code||previous[1]!==mask))key(previous[0],false,previous[1]);
+ held.set(id,[code,mask]);
+ key(code,true,mask);
+};
+keyboard.onblur=releaseInput;
 api.postMessage({type:'ready'});
 </script></body></html>`;
 }
