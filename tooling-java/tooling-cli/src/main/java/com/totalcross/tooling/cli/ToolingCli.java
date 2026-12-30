@@ -8,6 +8,7 @@ import com.totalcross.tooling.host.AwtPreviewWindow;
 import com.totalcross.tooling.build.ProjectModel;
 import com.totalcross.tooling.build.ProjectModelCodec;
 import com.totalcross.tooling.preview.PreviewConfiguration;
+import com.totalcross.tooling.sdk.SdkInspector;
 import com.totalcross.tooling.jdk.JdkCatalogResolver;
 import com.totalcross.tooling.jdk.JdkRequest;
 import com.totalcross.tooling.jdk.JdkInstallation;
@@ -86,13 +87,17 @@ public final class ToolingCli {
     String explicitClasspath = option(args, "--classpath", null);
     if ((explicitClasspath == null || explicitClasspath.isBlank()) && model != null) explicitClasspath = modelClasspath(model);
     String classpath = applicationClasspath(project, explicitClasspath, configuration.classpath());
+    var sdk = SdkInspector.select(java.util.Arrays.stream(classpath.split(Pattern.quote(File.pathSeparator)))
+        .map(Path::of).toList(), model == null ? null : model.sdkVersion());
+    SdkInspector.validatePreview(sdk);
+    System.err.println("TotalCross SDK " + sdk.version() + " from application classpath");
     boolean once = has(args, "--once");
     Path frameFile = optionPath(args, "--frame-file", null);
     Path controlFile = optionPath(args, "--control-file", null);
     Path selectionFile = frameFile == null ? null : frameFile.resolveSibling("preview-selection.json");
     if (selectionFile != null) Files.deleteIfExists(selectionFile);
     Path configuredJdk = optionPath(args, "--jdk-path", null);
-    JdkInstallation toolingJdk = JdkCatalogResolver.production().resolve(
+    JdkInstallation toolingJdk = JdkCatalogResolver.production(has(args, "--offline")).resolve(
         new JdkRequest("17", configuredJdk, null));
     Path outputProject = project;
     String outputMainClass = mainClass;
@@ -281,7 +286,7 @@ public final class ToolingCli {
     entries.add(project.resolve("build/classes/java/main"));
     entries.add(project.resolve("build/resources/main"));
     entries.add(project.resolve("target/classes"));
-    for (Path directory : List.of(project.resolve("build/libs"), project.resolve("target"), project.resolve("lib"))) {
+    if (explicit == null || explicit.isBlank()) for (Path directory : List.of(project.resolve("build/libs"), project.resolve("target"), project.resolve("lib"))) {
       if (Files.isDirectory(directory)) try (Stream<Path> paths = Files.list(directory)) {
         paths.filter(Files::isRegularFile).filter(path -> path.toString().endsWith(".jar")).forEach(entries::add);
       }
@@ -389,7 +394,7 @@ public final class ToolingCli {
   }
 
   private static void usage() {
-    System.out.println("usage: totalcross-tooling preview|run [--model <file>] [--project <path>] [--config <file>] [--session <file>] [--main <class>] [--classpath <path>] [--jdk-path <home>] [--frame-file <png>] [--control-file <file>] [--once] | stop --pid <pid> | stop --session <file> | convert-project analyze --project <path> [--plan <file>]");
+    System.out.println("usage: totalcross-tooling preview|run [--model <file>] [--project <path>] [--config <file>] [--session <file>] [--main <class>] [--classpath <path>] [--jdk-path <home>] [--offline] [--frame-file <png>] [--control-file <file>] [--once] | stop --pid <pid> | stop --session <file> | convert-project analyze --project <path> [--plan <file>]");
   }
 
   static final class ControlLoop implements AutoCloseable {
