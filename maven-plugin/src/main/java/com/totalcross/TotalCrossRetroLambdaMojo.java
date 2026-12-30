@@ -53,7 +53,7 @@ public class TotalCrossRetroLambdaMojo extends AbstractMojo {
 	@Component
 	private BuildPluginManager pluginManager;
 
-	@Parameter
+	@Parameter(property = "totalcross.jdkPath")
 	private String jdkPath;
 
 	public void execute() throws MojoExecutionException, MojoFailureException {
@@ -70,7 +70,7 @@ public class TotalCrossRetroLambdaMojo extends AbstractMojo {
 			return;
 		}
 		try {
-			jdkPath = JdkCatalogResolver.production().resolve(
+			jdkPath = JdkCatalogResolver.production(mavenSession.isOffline()).resolve(
 					new JdkRequest("11", jdkPath == null ? null : Path.of(jdkPath), null)).home().toString();
 		} catch (JdkSelectionException error) {
 			throw new MojoExecutionException("TotalCross tooling JDK is not usable: " + error.getMessage(), error);

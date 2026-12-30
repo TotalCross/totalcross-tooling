@@ -5,7 +5,7 @@ package com.totalcross;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.ResolutionScope;
 
-@Mojo(name = "run", requiresDependencyResolution = ResolutionScope.RUNTIME)
+@Mojo(name = "run", requiresDependencyResolution = ResolutionScope.COMPILE_PLUS_RUNTIME)
 public final class TotalCrossRunMojo extends TotalCrossPreviewMojo {
     @Override protected String commandName() { return "run"; }
 }

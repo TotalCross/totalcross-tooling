@@ -3,6 +3,7 @@
 package com.totalcross;
 
 import com.totalcross.tooling.build.*;
+import com.totalcross.tooling.sdk.SdkInspector;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.file.*;
@@ -23,12 +24,18 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
-@Mojo(name = "preview", requiresDependencyResolution = ResolutionScope.RUNTIME)
+@Mojo(name = "preview", requiresDependencyResolution = ResolutionScope.COMPILE_PLUS_RUNTIME)
 public class TotalCrossPreviewMojo extends AbstractMojo {
-    @Parameter(defaultValue = "${project.basedir}")
-    private String projectDirectory = ".";
+    @Parameter
+    private String projectDirectory;
     @Parameter(defaultValue = "${project.build.directory}")
-    private String buildDirectory = "target";
+    private String buildDirectory;
+    @Parameter(property = "totalcross.sdkJar")
+    private File sdkJar;
+    @Parameter(property = "totalcross.sdkVersion")
+    private String sdkVersion;
+    @Parameter(defaultValue = "${session.offline}", readonly = true)
+    private boolean offline;
     @Parameter(property = "totalcross.mainClass")
     private String mainClass;
     @Parameter(property = "totalcross-preview.noLaunch", defaultValue = "false")
@@ -44,33 +51,38 @@ public class TotalCrossPreviewMojo extends AbstractMojo {
 
     @Override public void execute() throws MojoExecutionException {
         try {
-            Path project = Paths.get(projectDirectory == null ? "." : projectDirectory).toAbsolutePath().normalize();
+            Path project = (projectDirectory == null ? mavenProject.getBasedir().toPath()
+                    : Paths.get(projectDirectory)).toAbsolutePath().normalize();
             Path descriptor = Paths.get(buildDirectory == null ? "target" : buildDirectory,
                 "totalcross", "preview-session.json").toAbsolutePath().normalize();
             Files.createDirectories(descriptor.getParent());
+            SdkInspector.Selection sdk = MavenSdk.select(mavenProject, sdkVersion,
+                    sdkJar == null ? null : sdkJar.toPath());
+            SdkInspector.validatePreview(sdk);
+            getLog().info("TotalCross SDK " + sdk.version() + " from " + MavenSdk.origin(mavenProject, sdk));
             String applicationClass = resolveApplicationClass(project);
             PreviewSessionDescriptor preview = new PreviewSessionDescriptor(1, BuildTool.MAVEN, project, descriptor,
-                applicationClass, sdkVersion());
-            writeProjectModel(project, descriptor, applicationClass, preview);
+                applicationClass, sdk.version());
+            writeProjectModel(project, descriptor, applicationClass, preview, sdk);
             Files.writeString(descriptor, preview.toJson(), StandardCharsets.UTF_8);
             getLog().info("TotalCross preview session ready: " + descriptor);
             if (!noLaunch) launchSharedPreview(project, descriptor);
         } catch (Exception e) {
-            throw new MojoExecutionException("Unable to create TotalCross preview session", e);
+            throw new MojoExecutionException("Unable to create TotalCross preview session: " + e.getMessage(), e);
         }
     }
 
     private void writeProjectModel(Path project, Path descriptor, String applicationClass,
-        PreviewSessionDescriptor preview) throws Exception {
+        PreviewSessionDescriptor preview, SdkInspector.Selection sdk) throws Exception {
         org.apache.maven.model.Build build = mavenProject.getBuild();
         Path classes = Paths.get(build.getOutputDirectory());
         Path testClasses = Paths.get(build.getTestOutputDirectory());
-        List<Path> dependencies = mavenProject.getRuntimeClasspathElements().stream().map(Paths::get).toList();
+        List<Path> dependencies = MavenSdk.runtime(mavenProject.getRuntimeClasspathElements(), sdk.jar());
         List<SourceRoot> mainRoots = List.of(new SourceRoot(Paths.get(build.getSourceDirectory())));
         List<SourceRoot> testRoots = List.of(new SourceRoot(Paths.get(build.getTestSourceDirectory())));
         List<ResourceRoot> resources = mavenProject.getResources().stream()
             .map(org.apache.maven.model.Resource::getDirectory).map(Paths::get).map(ResourceRoot::new).toList();
-        String sdkVersion = sdkVersion();
+        String sdkVersion = sdk.version();
         String jdk = jdkPath == null || jdkPath.isBlank() ? "catalog:java-17"
             : "explicit:" + Paths.get(jdkPath).toAbsolutePath().normalize();
         ProjectModel model = new ProjectModel(BuildTool.MAVEN, project, mainRoots, testRoots, resources,
@@ -79,12 +91,6 @@ public class TotalCrossPreviewMojo extends AbstractMojo {
             new JavaCompatibilityPolicy(Runtime.version().feature(), 17, targetJava()), new RetrolambdaPlan(false, "preview uses Java 17"),
             List.of(), values(deployArguments), values(platforms), preview);
         Files.writeString(descriptor.resolveSibling("project-model.json"), new ProjectModelCodec().toJson(model), StandardCharsets.UTF_8);
-    }
-
-    private String sdkVersion() {
-        return mavenProject.getArtifacts().stream().filter(artifact -> "com.totalcross".equals(artifact.getGroupId())
-            && "totalcross-sdk".equals(artifact.getArtifactId())).map(org.apache.maven.artifact.Artifact::getVersion)
-            .findFirst().orElse("");
     }
 
     private int targetJava() {
@@ -129,7 +135,7 @@ public class TotalCrossPreviewMojo extends AbstractMojo {
     }
 
     private void launchSharedPreview(Path project, Path descriptor) throws Exception {
-        JdkInstallation toolingJdk = JdkCatalogResolver.production().resolve(
+        JdkInstallation toolingJdk = JdkCatalogResolver.production(offline).resolve(
             new JdkRequest("17", jdkPath == null || jdkPath.isBlank() ? null : Paths.get(jdkPath), null));
         Path frame = descriptor.resolveSibling("preview-frame.png");
         Path control = descriptor.resolveSibling("preview-control.txt");
