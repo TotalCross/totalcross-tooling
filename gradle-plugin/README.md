@@ -124,11 +124,105 @@ Declare platform names without a prefix, such as `platforms = ['linux']`; the
 plugin passes them to `tc.Deploy` as `-linux`. A value already starting with `-`
 is preserved.
 
+## Local development SDKs
+
+Start with the application above and JDK 17. Keep the published SDK declaration
+in the shared build. For a locally compiled JAR, set `totalcross.sdkJar` on the
+command line or in your private Gradle properties. Use an absolute path in a
+multi-project build. This option excludes the Maven SDK module, including
+transitive requests, and supplies one file for compilation, the runtime model
+and deployment. The other options configure the native distribution, tooling
+JDK or deployer separately. Those options supply defaults for the corresponding
+DSL settings, so an explicit value in the build script takes precedence.
+
+    SDK_JAR="/path with spaces/SDK local ç/totalcross-sdk.jar"
+    TC_HOME="/path/to/TotalCross"
+    ./gradlew --offline classes totalcrossProjectModel "-Ptotalcross.sdkJar=$SDK_JAR"
+    ./gradlew --offline clean assemble totalcrossProjectModel \
+        "-Ptotalcross.sdkJar=$SDK_JAR" "-Ptotalcross.home=$TC_HOME" \
+        "-Ptotalcross.jdkPath=$JAVA_HOME"
+
+The first command needs the SDK classes and the application's dependencies.
+Preview and run also need the simulator's runtime dependencies. A file dependency
+does not bring in a Maven POM. With the command-line override and a supplied
+home, the plugin includes supporting JARs from `dist/libs` and excludes duplicate
+SDK classes. With no home, add required libraries to your project explicitly.
+For packaging, point `totalcross.home` at the extracted root containing `dist`
+and the platform resources. The equivalent DSL key is `totalcrossHome`.
+
+For a PR distribution, use its own JAR and native resources together.
+
+    PR_HOME="/path/to/extracted/TotalCross"
+    ./gradlew --offline clean assemble totalcrossProjectModel \
+        "-Ptotalcross.sdkJar=$PR_HOME/dist/totalcross-sdk.jar" \
+        "-Ptotalcross.home=$PR_HOME" "-Ptotalcross.jdkPath=$JAVA_HOME"
+
+For a development SDK such as `7.3.2-SNAPSHOT` and an intentional test against
+7.3.1 native resources, use the first packaging command with the development
+JAR and a trusted 7.3.1 home. This selects the development deployer. Check
+the SDK version and origin in the log and the path in
+`build/totalcross/project-model.json`. An identity difference is reported.
+Different compatibility generations, incomplete distributions and invalid
+JARs require a corrected build or matching native resources. Keep the SDK's
+embedded Maven version and build identity when rebuilding. Use
+`-Ptotalcross.sdkVersion=7.3.2-SNAPSHOT` to supply missing version information.
+A hint cannot repair conflicting metadata or missing converter provenance.
+
+### Alternative dependency declarations
+
+To depend directly on a file, replace the example's entire dependencies
+block with the following. Supply `-Ptotalcross.home` for this example's
+runtime dependencies. Use a single SDK source in the build.
+
+    dependencies {
+        implementation files('libs/totalcross-sdk.jar')
+        runtimeOnly fileTree(dir: providers.gradleProperty('totalcross.home').get() + '/dist/libs',
+                             include: ['*.jar'], exclude: ['totalcross-sdk*.jar', 'totalcross-runtime-java*.jar'])
+    }
+
+For a SNAPSHOT installed in your local Maven repository, replace the repository
+and dependencies blocks with the following and supply the native home as above.
+
+    repositories {
+        mavenLocal()
+        mavenCentral()
+    }
+    dependencies {
+        implementation 'com.totalcross:totalcross-sdk:7.3.2-SNAPSHOT'
+    }
+
+For an independent Maven directory, replace `mavenLocal()` with
+`maven { url = uri(providers.gradleProperty('sdkRepo').get()) }` and pass
+`-PsdkRepo=/path/to/repository`. For a repository containing only the SDK,
+the offline consumer in `tests/local_sdk/verify.py` shows the complete
+configuration with transitive resolution disabled and helper JARs supplied
+by the distribution.
+
+### Offline verification
+
+Gradle, plugin markers, dependencies, JDKs and platform tools must already be
+available locally. In offline conversion APPLY mode, set `selectedSdkVersion`
+on `totalcrossConvertProject` if the project has no evidence of an SDK version.
+ANALYZE can still inspect it without a version.
+
+From the plugin directory, use an existing local Maven repository containing
+the plugin, markers and Java tooling. The following test creates a fresh
+application, compiles and packages it twice, requires configuration cache reuse
+with warnings enabled, and compares the selected JAR and installed ARM TCZs.
+Use a new output path for each test.
+
+    python3 tests/local_sdk/verify.py --repository "$REPO" --home "$TC_HOME" \
+        --jar "$SDK_JAR" --version 7.3.2-SNAPSHOT --mode files --output "$OUT"
+
+The other modes are `override`, `mavenLocal` and `repository`. The two repository
+modes create isolated copies of the selected JAR and its embedded POM. The
+`mavenLocal` mode sets `maven.repo.local` to the test directory.
+
 ## Testing a rebuilt deployer JAR
 
-Set `deploySdkJar` to run `tc.Deploy` from a rebuilt `totalcross-sdk.jar` ahead
-of the JAR inside `totalcrossHome`. This does not publish the JAR or require a
-new SDK distribution; `totalcrossHome` still supplies the SDK files such as
+Set `deploySdkJar` to run `tc.Deploy` from a rebuilt `totalcross-sdk.jar` in place
+of the runtime SDK during deployment. This does not publish the JAR or require a
+new SDK distribution. `totalcrossHome` still supplies the SDK files such as
 `etc` (including `etc/security` for Android) needed by the deployer.
 
     totalcross {
@@ -154,42 +248,22 @@ specific deployer JDK, pass both test paths.
 - Earlier SDKs fail above Java 8. At Java 8 the plugin runs Retrolambda 2.5.7 with cached JDK 11 and deploys the resulting Java 7 bytecode with that same JDK.
 - Other accepted combinations proceed without Retrolambda.
 
-When a full SDK is supplied instead of the Maven-resolved distribution, set `sdkVersion` to identify its compatibility level:
+### Distribution cache and integrity
 
-    totalcross {
-        sdkVersion = '7.3.0'
-        totalcrossHome = file('/path/to/TotalCross')
-    }
+For an official release without an explicit native home, the shared resolver
+checks the release ZIP against the published SHA-256 before extraction. It
+prefers the GitHub release sidecar, then the release checksum list when the
+sidecar is absent. If unavailable, it requires a verified S3 mirror. A digest
+mismatch stops installation. A published checksum detects corruption and
+does not independently authenticate the publisher.
 
-The SDK resolver first queries the GitHub release tag `v<version>` and uses its
-`TotalCross-<version>.zip` asset. If that release or asset is unavailable, it keeps
-the Maven-plugin-compatible S3 URL as fallback. The SDK cache lives in
-`<GRADLE_USER_HOME>/caches/totalcross/sdk/<version>`. Tooling JDKs are concrete,
-checksum-verified catalog installations in the shared store. Supply `jdkPath`
-when a supported catalog entry is unavailable; that path is capability-probed
-before use.
-
-The normal test suite is offline and deterministic. To verify the external source
-selection without downloading an SDK archive, run:
-
-    ./gradlew sdkSourceNetworkTest --console=plain
-
-This opt-in check confirms the GitHub release and starts a one-byte range request for
-`7.2.0`; it then confirms that missing GitHub release `5.8.4` starts the same partial
-request through the S3 fallback.
-
-## Verifying a newer SDK artifact with Java 17 classfiles
-
-The default resolver continues to use the official TotalCross release URL. To test a
-full SDK distribution built elsewhere, pass its extracted root only to the example:
-
-    ./gradlew -p examples/basic-app clean totalcrossPackage \
-        -PtestTotalcrossHome=/path/to/TotalCross
-
-This opt-in test compiles the example to Java 17 classfile format and prioritizes the
-selected SDK's `dist/totalcross-sdk.jar` for `tc.Deploy`. It does not change normal
-SDK resolution or inject ASM into the deployer classpath.
-The bundled test marks the Actions artifact as `sdkVersion = '7.3.0'`.
+The managed cache lives under
+`<GRADLE_USER_HOME>/caches/totalcross/sdk/verified-v1/<version>/TotalCross`.
+Offline builds need an intact verified cache entry or an explicit trusted
+`totalcrossHome`. Old unchecked entries and development homes are separate.
+When a release has no usable published checksum, supply a trusted local
+distribution. For prereleases select the native home explicitly. Supply
+`jdkPath` to select a local JDK, which is capability-probed before use.
 
 ## Validation
 
