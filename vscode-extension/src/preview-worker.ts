@@ -6,6 +6,7 @@ import {randomBytes} from 'crypto';
 import {createServer, Socket} from 'net';
 import * as path from 'path';
 import {Kind, LARGE_FRAMES, packet, pixels, Pixels, receive} from './preview-wire';
+import {runtimePaths} from './preview-sdk';
 import type {IdeModel} from './ide-model';
 
 interface Request {
@@ -58,7 +59,7 @@ export class PreviewWorker {
             this.server.listen(0, address, () => {
                 const bound = this.server.address();
                 if (this.stopping || !bound || typeof bound === 'string') return;
-                const cp = [...new Set([...model.outputs, ...model.classpath, ...model.modulepath])];
+                const cp = runtimePaths(model);
                 const command = [...flags, '-Djava.awt.headless=true', '-Dapple.awt.UIElement=true', '-cp', jar,
                     'com.totalcross.tooling.worker.PreviewWorkerMain', String(bound.port), this.token, cp.join(path.delimiter)];
                 const child = this.child = spawn(model.java, command, {

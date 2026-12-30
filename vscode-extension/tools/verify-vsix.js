@@ -21,6 +21,7 @@ if (entries.size !== names.length) {
 const required = [
     'extension/package.json',
     'extension/out/extension.js',
+    'extension/out/PreviewSdkProbe.class',
     'extension/companion/totalcross-tooling.jar',
     'extension/companion/totalcross-tooling.sha256',
     'extension/LICENSE.txt',

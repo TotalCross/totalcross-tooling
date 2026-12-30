@@ -8,6 +8,7 @@ import {checkOutput, CompilationError, observeOutputs} from './output-observer';
 import {isJavaFile, isWorkspaceFile, sourceClassName} from './preview-editor';
 import {configurationClassPath, configPath, discoverMainWindowCandidates, readPreviewConfiguration,
     writePreviewConfiguration} from './preview-config';
+import {sdkChanged} from './preview-sdk';
 import {PreviewWorker} from './preview-worker';
 import {reservePreviewGroup} from './preview-group';
 import {PreviewView} from './preview-view';
@@ -79,7 +80,7 @@ class Session {
             if (target && target !== this.target) void this.refresh(target);
         }), watchModel(() => {
             this.refreshModel = true;
-            if (this.model) void this.refresh();
+            if (this.model || !this.running) void this.refresh();
         }));
     }
 
@@ -100,10 +101,18 @@ class Session {
             (preferred.length === 1 ? preferred[0] : candidates.length === 1 ? candidates[0] : undefined)?.className;
         if (!main) throw Error('Use TotalCross: Select Preview MainWindow or set mainWindow in totalcross-preview.json.');
         const source = active?.uri ?? vscode.Uri.file(candidates.find(c => c.className === main)?.file ?? root);
-        const model = await resolveIdeModel(source);
+        const model = await resolveIdeModel(source, configurationClassPath(config, root));
         if (this.closed) return;
-        if (!model.outputs.length) throw Error(model.reason || 'No Java output folder found.');
-        model.classpath.push(...configurationClassPath(config, root));
+        if (!model.outputs.length) {
+            // Retain the disabled last image and watchers for recovery, never
+            // a running application after its runtime has been rejected.
+            const previous = this.current;
+            this.current = undefined;
+            this.currentModel = undefined;
+            await previous?.stop();
+            throw Error(model.reason || 'No Java output folder found.');
+        }
+        if (model.sdk) this.log.appendLine('Using TotalCross SDK ' + model.sdk.version + ' from ' + model.sdk.file);
         this.mode = settings(this.folder.uri).get<string>('compilationMode', 'auto');
         this.model = model;
         this.main = main;
@@ -132,12 +141,14 @@ class Session {
     refresh(target?: string, reset = false, manual = false): Promise<void> {
         if (this.closed) return Promise.resolve();
         if (target) this.target = target;
-        if (reset) this.refreshModel = true;
+        if (reset || (manual && this.mode === 'manual')) this.refreshModel = true;
         const id = ++this.revision;
         this.view.begin(id, this.folder.uri.toString(), this.target, manual);
         this.queued = async () => {
             try {
-                const replace = this.refreshModel || !this.model;
+                const replace = this.refreshModel || !this.model ||
+                    (this.model.sdk && await sdkChanged(this.model.sdk));
+                if (this.revision !== id) return;
                 if (replace) {
                     this.refreshModel = false;
                     try { await this.discover(); } catch (e) { this.refreshModel = true; throw e; }

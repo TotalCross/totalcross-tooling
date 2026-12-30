@@ -223,7 +223,7 @@
 	},
 	"scripts": {
 		"vscode:prepublish": "npm run compile",
-		"compile": "tsc -p ./",
+		"compile": "tsc -p ./ && javac --release 17 -encoding UTF-8 -proc:none -d out src/preview/PreviewSdkProbe.java",
 		"package:vsix": "npm run compile && node tools/package-vsix.js totalcross-preview.vsix",
 		"verify:vsix": "npm run package:vsix && node tools/verify-vsix.js totalcross-preview.vsix",
 		"watch": "tsc -watch -p ./",

@@ -129,7 +129,7 @@ export function observeOutputs(model: IdeModel, changed: (replaceRuntime: boolea
     }));
     // The session loader owns JARs. A new application loader alone would
     // continue to resolve the old classes after a library is rebuilt.
-    const archives = new Set([...model.classpath, ...model.modulepath].filter(file => file.endsWith('.jar')));
+    const archives = new Set([...model.classpath, ...model.modulepath].filter(file => file.toLowerCase().endsWith('.jar')));
     const jars = vscode.workspace.createFileSystemWatcher('**/*.jar');
     const archiveChanged = (uri: vscode.Uri) => {
         if (!archives.has(uri.fsPath)) return;
@@ -137,6 +137,12 @@ export function observeOutputs(model: IdeModel, changed: (replaceRuntime: boolea
         schedule();
     };
     subscriptions.push(jars, jars.onDidCreate(archiveChanged), jars.onDidChange(archiveChanged), jars.onDidDelete(archiveChanged));
+    // The SDK is commonly outside the workspace in a local Maven or Gradle cache.
+    if (model.sdk && !isWorkspaceFile(model.sdk.file, model.root)) {
+        const sdk = vscode.workspace.createFileSystemWatcher(
+            new vscode.RelativePattern(vscode.Uri.file(path.dirname(model.sdk.file)), '*'));
+        subscriptions.push(sdk, sdk.onDidCreate(archiveChanged), sdk.onDidChange(archiveChanged), sdk.onDidDelete(archiveChanged));
+    }
     for (const root of roots) {
         const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(root), '**/*'));
         const event = (uri: vscode.Uri) => {
