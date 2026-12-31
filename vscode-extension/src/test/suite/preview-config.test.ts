@@ -3,9 +3,30 @@
 
 import * as path from 'path';
 import * as assert from 'assert';
-import {configurationClassPath, mainWindowCandidates, normalizeConfiguration} from '../../preview-config';
+import {configurationClassPath, mainWindowCandidates, normalizeConfiguration, parsePreviewConfiguration} from '../../preview-config';
 
 suite('Preview configuration', () => {
+    test('rejects duplicate names even after JSON unescaping', () => {
+        for (const input of [
+            '{"additionalClasspath":["missing.jar"],"additionalClasspath":[]}',
+            String.raw`{"additionalClasspath":["x.jar"],"additionalClassp\u0061th":[]}`,
+            '{"metadata":{"a":1,"a":2}}'
+        ]) assert.throws(() => parsePreviewConfiguration(input), /duplicate object key/);
+    });
+
+    test('requires a root object and accepts one UTF-8 BOM', () => {
+        for (const input of ['[]', 'null', '"x"', 'true', '42']) {
+            assert.throws(() => parsePreviewConfiguration(input), /expected a JSON object/);
+        }
+        assert.deepStrictEqual(parsePreviewConfiguration('\uFEFF{"classpath":["x.jar"]}').classpath, ['x.jar']);
+    });
+
+    test('keeps nested scopes separate and skips JSON-like text in values', () => {
+        const text = 'a "quoted" string } { "classpath": [1] \\';
+        const input = {classpath: [text], nested: [{classpath: []}, {classpath: []}]};
+        assert.deepStrictEqual(parsePreviewConfiguration(JSON.stringify(input)).classpath, [text]);
+    });
+
     test('preserves unknown fields while normalizing canonical values', () => {
         const configuration = normalizeConfiguration({futureSetting: true, mainWindow: 'demo.App', launcherArgs: ['width', 360], classpath: ['lib']});
         assert.strictEqual(configuration.futureSetting, true);

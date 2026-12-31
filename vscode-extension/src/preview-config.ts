@@ -19,12 +19,40 @@ export function configPath(root: string): string { return path.join(root, 'total
 
 export async function readPreviewConfiguration(file: string): Promise<PreviewConfiguration> {
     try {
-        const parsed = JSON.parse(await fs.readFile(file, 'utf8')) as Record<string, unknown>;
-        return normalizeConfiguration(parsed);
+        return parsePreviewConfiguration(await fs.readFile(file, 'utf8'));
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
         return {...DEFAULT_CONFIGURATION};
     }
+}
+
+// Validate syntax first, then check member names before using the parsed values.
+// JSON.parse alone keeps only the last occurrence, even for escaped key names.
+export function parsePreviewConfiguration(text: string): PreviewConfiguration {
+    const source = text.replace(/^\uFEFF/, '');
+    const parsed: unknown = JSON.parse(source);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw Error('Invalid totalcross-preview.json: expected a JSON object.');
+    }
+    const scopes: Set<string>[] = [];
+    for (let i = 0; i < source.length; i++) {
+        if (source[i] === '{') scopes.push(new Set<string>());
+        if (source[i] === '}') scopes.pop();
+        if (source[i] !== '"') continue;
+        const start = i;
+        // Syntax is valid, so every string has an unescaped closing quote.
+        while (++i < source.length && source[i] !== '"') {
+            if (source[i] === '\\') i++;
+        }
+        let next = i + 1;
+        while (next < source.length && /\s/.test(source[next])) next++;
+        if (source[next] !== ':') continue;
+        const name: string = JSON.parse(source.slice(start, i + 1));
+        const members = scopes[scopes.length - 1];
+        if (members.has(name)) throw Error('Invalid totalcross-preview.json: duplicate object key.');
+        members.add(name);
+    }
+    return normalizeConfiguration(parsed as Record<string, unknown>);
 }
 
 export function normalizeConfiguration(value: Record<string, unknown>): PreviewConfiguration {
