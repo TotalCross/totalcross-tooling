@@ -103,15 +103,7 @@ class Session {
         const source = active?.uri ?? vscode.Uri.file(candidates.find(c => c.className === main)?.file ?? root);
         const model = await resolveIdeModel(source, configurationClassPath(config, root));
         if (this.closed) return;
-        if (!model.outputs.length) {
-            // Retain the disabled last image and watchers for recovery, never
-            // a running application after its runtime has been rejected.
-            const previous = this.current;
-            this.current = undefined;
-            this.currentModel = undefined;
-            await previous?.stop();
-            throw Error(model.reason || 'No Java output folder found.');
-        }
+        if (!model.outputs.length) throw Error(model.reason || 'No Java output folder found.');
         if (model.sdk) this.log.appendLine('Using TotalCross SDK ' + model.sdk.version + ' from ' + model.sdk.file);
         this.mode = settings(this.folder.uri).get<string>('compilationMode', 'auto');
         this.model = model;
@@ -151,7 +143,17 @@ class Session {
                 if (this.revision !== id) return;
                 if (replace) {
                     this.refreshModel = false;
-                    try { await this.discover(); } catch (e) { this.refreshModel = true; throw e; }
+                    try {
+                        await this.discover();
+                    } catch (e) {
+                        // Keep watchers for repair, but retire the rejected runtime even on a configuration parse error.
+                        this.refreshModel = true;
+                        const previous = this.current;
+                        this.current = undefined;
+                        this.currentModel = undefined;
+                        await previous?.stop();
+                        throw e;
+                    }
                 }
                 const model = this.model, name = this.target;
                 if (!model || this.revision !== id) return;

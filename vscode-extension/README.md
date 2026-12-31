@@ -144,7 +144,7 @@ after packaging.
 ## Gradle plugin version
 
 New projects contain no default registration key. The default plugin version
-is `3.0.0-beta.1`. Until it is published, use the local packaging examples.
+is `3.0.0`. Until it is published, use the local packaging examples.
 To use another available version, set
 `totalcross.gradlePluginVersion` to that published version before creating or
 converting the project. Generated projects never add Maven Local implicitly.
@@ -184,8 +184,8 @@ See [NOTICE](NOTICE) for attribution and provenance details.
 
 ## Pre-release compatibility
 
-This 0.1.0 prerelease ships tooling-cli 3.0.0-beta.1. Its generated Gradle
-projects use the coordinated 3.0.0-beta.1 plugin. Install Red Hat Java
+This 0.1.0 prerelease ships tooling-cli 3.0.0. Its generated Gradle
+projects use the coordinated 3.0.0 plugin. Install Red Hat Java
 in Standard mode for integrated preview.
 
 Use one **com.totalcross:totalcross-sdk** runtime JAR on the 7.3.0 or

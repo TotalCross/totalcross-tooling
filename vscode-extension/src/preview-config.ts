@@ -11,6 +11,8 @@ export interface PreviewConfiguration {
     classpath: string[];
     [key: string]: unknown;
 }
+// Match the ordered path lists read by tooling-core PreviewConfiguration.
+const PATH_KEYS = ['classpath', 'additionalClasspath', 'classOutputPaths', 'resourcePaths', 'dependencyPaths'] as const;
 const DEFAULT_CONFIGURATION: PreviewConfiguration = {mainWindow: '', launcherArgs: [], classpath: []};
 
 export function configPath(root: string): string { return path.join(root, 'totalcross-preview.json'); }
@@ -26,11 +28,17 @@ export async function readPreviewConfiguration(file: string): Promise<PreviewCon
 }
 
 export function normalizeConfiguration(value: Record<string, unknown>): PreviewConfiguration {
+    for (const key of PATH_KEYS) {
+        const list = value[key];
+        if (key in value && (!Array.isArray(list) || !list.every(item => typeof item === 'string'))) {
+            throw Error(`Invalid totalcross-preview.json: ${key} must be an array of paths.`);
+        }
+    }
     return {
         ...value,
         mainWindow: typeof value.mainWindow === 'string' ? value.mainWindow : '',
         launcherArgs: Array.isArray(value.launcherArgs) ? value.launcherArgs.filter((item): item is string => typeof item === 'string') : [],
-        classpath: Array.isArray(value.classpath) ? value.classpath.filter((item): item is string => typeof item === 'string') : []
+        classpath: Array.isArray(value.classpath) ? value.classpath : []
     };
 }
 
@@ -73,9 +81,13 @@ export async function discoverMainWindowCandidates(root: string): Promise<MainWi
 }
 
 export function configurationClassPath(configuration: PreviewConfiguration, root: string): string[] {
-    const legacy = ['classOutputPaths', 'resourcePaths', 'dependencyPaths'].flatMap((key) => {
-        const value = configuration[key];
-        return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
-    });
-    return [...configuration.classpath, ...legacy].map((entry) => path.resolve(root, entry));
+    const paths = new Set<string>();
+    for (const key of PATH_KEYS) {
+        const entries = configuration[key];
+        if (!Array.isArray(entries)) continue;
+        for (const entry of entries) {
+            if (entry.trim()) paths.add(path.resolve(root, entry));
+        }
+    }
+    return [...paths];
 }

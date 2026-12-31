@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upcoming changes
 
+#### Tooling 3.0.0 integration
+
+- Bundle the 3.0.0 companion and use the 3.0.0 Gradle plugin by default
+  for project creation and Maven conversion. Existing builds retain
+  their configured versions.
+
 #### Preview 12 (0.1.0 pre-release)
 
 - Recognize compatible SDKs from local metadata and required preview
