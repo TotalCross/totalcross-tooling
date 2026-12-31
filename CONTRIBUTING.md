@@ -42,3 +42,12 @@ test, remove the selected JAR, leave another SDK under `lib`, and start
 Preview with `--offline --once`. Check that the error names the missing path
 before any frame appears. Remove the alternate SDK and restore the original
 to confirm recovery.
+
+Use valid UTF-8 JSON for Preview configuration, project models and session
+descriptors. Write paths as JSON strings. For example,
+`{"dependencyPaths":["SDK [local]/S\u00e3o/totalcross-sdk.jar"]}`
+selects a path containing São. Brackets inside strings are part of the path.
+Use doubled backslashes for Windows separators. Do not repeat object keys or
+mix non-string values into path arrays. Invalid configuration stops startup
+before SDK discovery. The command line accepts ordinary file paths and does
+not apply JSON decoding to `--classpath`.

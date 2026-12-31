@@ -23,6 +23,24 @@ import org.junit.jupiter.api.io.TempDir;
 
 class ToolingCliTest {
   @Test
+  void sessionFallbackAndConfigKeepEscapedPathsInBothModes(@TempDir Path root) throws Exception {
+    Path project = Files.createDirectory(root.resolve("SDK [ç]"));
+    Path session = root.resolve("session.json");
+    var descriptor = new PreviewSessionDescriptor(1, BuildTool.MAVEN, project, session, "demo.App", "7.3.0");
+    Files.writeString(session, descriptor.toJson().replace("ç", "\\u00e7"));
+    Path config = project.resolve("totalcross-preview.json");
+    for (String mode : List.of("preview", "run")) {
+      String[] args = {mode, "--session", session.toString(), "--once", "--offline"};
+      Files.writeString(config, "{\"dependencyPaths\":[\"[local]/\\u00e7.jar\"]}");
+      IOException missing = assertThrows(IOException.class, () -> ToolingCli.main(args));
+      assertTrue(missing.getMessage().contains(project.resolve("[local]/ç.jar").toString()), missing.getMessage());
+      Files.writeString(config, "{\"dependencyPaths\":[\"unclosed.jar\"");
+      IOException invalid = assertThrows(IOException.class, () -> ToolingCli.main(args));
+      assertTrue(invalid.getMessage().contains(config.toString()), invalid.getMessage());
+    }
+  }
+
+  @Test
   void missingSelectedJarCannotFallThroughToAnotherEntry(@TempDir Path root)
       throws Exception {
     Path removed = root.resolve("SDK São Luís.JAR");

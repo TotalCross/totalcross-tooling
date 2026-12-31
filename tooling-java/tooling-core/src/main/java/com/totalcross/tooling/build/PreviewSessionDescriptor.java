@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.totalcross.tooling.build;
 
+import com.totalcross.tooling.internal.Json;
 import java.nio.file.Path;
 
 public record PreviewSessionDescriptor(int version, BuildTool buildTool, Path project, Path descriptor,
@@ -14,10 +15,8 @@ public record PreviewSessionDescriptor(int version, BuildTool buildTool, Path pr
 
   public String toJson() {
     return "{\"version\":" + version + ",\"buildTool\":\"" + buildTool + "\",\"project\":\""
-        + escape(project.toString()) + "\",\"descriptor\":\"" + escape(descriptor.toString())
-        + "\",\"mainClass\":\"" + escape(mainClass == null ? "" : mainClass) + "\",\"sdkVersion\":\""
-        + escape(sdkVersion == null ? "" : sdkVersion) + "\"}";
+        + Json.escape(project.toString()) + "\",\"descriptor\":\"" + Json.escape(descriptor.toString())
+        + "\",\"mainClass\":\"" + Json.escape(mainClass == null ? "" : mainClass) + "\",\"sdkVersion\":\""
+        + Json.escape(sdkVersion == null ? "" : sdkVersion) + "\"}";
   }
-
-  private static String escape(String value) { return value.replace("\\", "\\\\").replace("\"", "\\\""); }
 }

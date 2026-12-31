@@ -8,6 +8,7 @@ import com.totalcross.tooling.host.AwtPreviewWindow;
 import com.totalcross.tooling.build.ProjectModel;
 import com.totalcross.tooling.build.ProjectModelCodec;
 import com.totalcross.tooling.preview.PreviewConfiguration;
+import com.totalcross.tooling.internal.Json;
 import com.totalcross.tooling.sdk.SdkInspector;
 import com.totalcross.tooling.jdk.JdkCatalogResolver;
 import com.totalcross.tooling.jdk.JdkRequest;
@@ -73,7 +74,10 @@ public final class ToolingCli {
     ProjectModel model = readProjectModel(modelFile);
     Path project = optionPath(args, "--project", null);
     if (project == null) project = model == null ? (session == null ? Path.of(".") : session.getParent()) : model.project();
-    if (model == null && session != null) project = sessionProject(session, project);
+    if (model == null && session != null) {
+      String location = sessionString(session, "project");
+      if (location != null) project = Path.of(location).toAbsolutePath().normalize();
+    }
     if (!Files.isDirectory(project)) throw new IllegalArgumentException("project does not exist: " + project);
     Path configFile = optionPath(args, "--config", project.resolve("totalcross-preview.json"));
     PreviewConfiguration configuration = PreviewConfiguration.read(configFile, project);
@@ -82,7 +86,7 @@ public final class ToolingCli {
     if (configuration.mainWindow() != null && !configuration.mainWindow().isBlank() && option(args, "--main", null) == null) {
       mainClass = configuration.mainWindow();
     }
-    if ((mainClass == null || mainClass.isBlank()) && session != null) mainClass = sessionMainClass(session);
+    if ((mainClass == null || mainClass.isBlank()) && session != null) mainClass = sessionString(session, "mainClass");
     if (mainClass == null || mainClass.isBlank()) mainClass = discoverMainClass(project);
     String explicitClasspath = option(args, "--classpath", null);
     if ((explicitClasspath == null || explicitClasspath.isBlank()) && model != null) explicitClasspath = modelClasspath(model);
@@ -353,15 +357,14 @@ public final class ToolingCli {
     return List.copyOf(command);
   }
 
-  private static Path sessionProject(Path session, Path fallback) throws IOException {
-    String json = Files.readString(session);
-    Matcher matcher = Pattern.compile("\\\"project\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"])*)\\\"").matcher(json);
-    return matcher.find() ? Path.of(matcher.group(1).replace("\\\\", "\\")).toAbsolutePath().normalize() : fallback;
-  }
-
-  private static String sessionMainClass(Path session) throws IOException {
-    Matcher matcher = Pattern.compile("\\\"mainClass\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"])*)\\\"").matcher(Files.readString(session));
-    return matcher.find() ? matcher.group(1).replace("\\\\", "\\") : null;
+  private static String sessionString(Path session, String key) throws IOException {
+    try {
+      Object value = Json.readObject(Files.readString(session)).get(key);
+      if (value == null || value instanceof String) return (String) value;
+      throw new IllegalArgumentException("expected a string for " + key);
+    } catch (IllegalArgumentException invalid) {
+      throw new IOException("Invalid preview session " + session + ": " + invalid.getMessage(), invalid);
+    }
   }
 
   private static void writeFrame(Path file, com.totalcross.tooling.protocol.FrameData frame) throws IOException {
@@ -377,8 +380,8 @@ public final class ToolingCli {
     if (file == null) return;
     Path parent = file.toAbsolutePath().normalize().getParent();
     if (parent != null && !Files.isDirectory(parent)) Files.createDirectories(parent);
-    String value = "{\"className\":\"" + escape(className) + "\",\"selected\":" + selected
-        + ",\"error\":\"" + escape(error == null ? "" : error) + "\"}";
+    String value = "{\"className\":\"" + Json.escape(className) + "\",\"selected\":" + selected
+        + ",\"error\":\"" + Json.escape(error == null ? "" : error) + "\"}";
     Files.writeString(file, value, StandardCharsets.UTF_8);
   }
 
@@ -406,22 +409,17 @@ public final class ToolingCli {
   }
 
   private static void emit(String event, Path project, String mainClass, String error, String frameFile) {
-    String value = "{\"event\":\"" + escape(event) + "\",\"project\":\"" + escape(project.toString())
-        + "\",\"mainClass\":\"" + escape(mainClass) + "\",\"error\":\"" + escape(error == null ? "" : error)
-        + "\",\"frameFile\":\"" + escape(frameFile == null ? "" : frameFile) + "\"}";
+    String value = "{\"event\":\"" + Json.escape(event) + "\",\"project\":\"" + Json.escape(project.toString())
+        + "\",\"mainClass\":\"" + Json.escape(mainClass) + "\",\"error\":\"" + Json.escape(error == null ? "" : error)
+        + "\",\"frameFile\":\"" + Json.escape(frameFile == null ? "" : frameFile) + "\"}";
     System.out.println(value);
   }
 
   private static void emitStarted(Path project, String mainClass) {
-    String value = "{\"event\":\"started\",\"project\":\"" + escape(project.toString())
-        + "\",\"mainClass\":\"" + escape(mainClass)
+    String value = "{\"event\":\"started\",\"project\":\"" + Json.escape(project.toString())
+        + "\",\"mainClass\":\"" + Json.escape(mainClass)
         + "\",\"error\":\"\",\"frameFile\":\"\",\"selectionSupported\":true}";
     System.out.println(value);
-  }
-
-  private static String escape(String value) {
-    return value.replace("\\", "\\\\").replace("\"", "\\\"")
-        .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
   }
 
   private static void usage() {
