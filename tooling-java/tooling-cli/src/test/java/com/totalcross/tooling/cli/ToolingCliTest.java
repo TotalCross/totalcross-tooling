@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.totalcross.tooling.build.*;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,6 +20,47 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class ToolingCliTest {
+  @Test
+  void missingSelectedJarCannotFallThroughToAnotherEntry(@org.junit.jupiter.api.io.TempDir Path root)
+      throws Exception {
+    Path removed = root.resolve("SDK São Luís.JAR");
+    Path remaining = root.resolve("available.jar");
+    try (var zip = new java.util.jar.JarOutputStream(Files.newOutputStream(remaining))) {
+      zip.putNextEntry(new java.util.jar.JarEntry("totalcross/ui/MainWindow.class"));
+    }
+    String separator = java.io.File.pathSeparator;
+    for (String mode : List.of("run", "preview")) {
+      for (String cp : List.of(removed + separator + remaining, remaining + separator + removed)) {
+        requireMissing(root, mode, cp);
+      }
+      Files.writeString(root.resolve("totalcross-preview.json"),
+          "{\"dependencyPaths\":[\"SDK São Luís.JAR\"]}");
+      requireMissing(root, mode, remaining.toString());
+      Path lib = Files.createDirectories(root.resolve("lib"));
+      Files.copy(remaining, lib.resolve("available.jar"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      requireMissing(root, mode, null);
+      Files.delete(root.resolve("totalcross-preview.json"));
+    }
+  }
+
+  private static void requireMissing(Path root, String mode, String cp) {
+    var args = new java.util.ArrayList<>(List.of(mode, "--project", root.toString(), "--main",
+        "demo.App", "--once", "--offline"));
+    if (cp != null) args.addAll(List.of("--classpath", cp));
+    IOException error = org.junit.jupiter.api.Assertions.assertThrows(IOException.class,
+        () -> ToolingCli.main(args.toArray(String[]::new)));
+    assertTrue(error.getMessage().contains("SDK São Luís.JAR"), error.getMessage());
+  }
+
+  @Test
+  void absentOutputDirectoriesAreOptional(@org.junit.jupiter.api.io.TempDir Path root) {
+    IOException error = org.junit.jupiter.api.Assertions.assertThrows(IOException.class,
+        () -> ToolingCli.main(new String[] {"preview", "--project", root.toString(), "--main", "demo.App",
+            "--classpath", root.resolve("empty-output").toString() + java.io.File.pathSeparator + root,
+            "--once", "--offline"}));
+    assertTrue(error.getMessage().contains("No TotalCross SDK found"), error.getMessage());
+  }
+
   @Test
   void boundedControlQueueBackpressuresWithoutDroppingInputTransitions() throws Exception {
     var queue = new java.util.concurrent.ArrayBlockingQueue<String>(1);

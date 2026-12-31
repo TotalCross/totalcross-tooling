@@ -283,6 +283,16 @@ public final class ToolingCli {
       }
     }
     entries.addAll(configured);
+    // Optional build output directories can be absent. A missing dependency
+    // archive could be the selected SDK, even when it has a custom filename.
+    // Never silently replace it with another entry from the model or config.
+    for (Path entry : entries) {
+      String name = entry.toString().toLowerCase(java.util.Locale.ROOT);
+      if ((name.endsWith(".jar") || name.endsWith(".zip")) && !Files.isRegularFile(entry)) {
+        throw new IOException("Missing classpath archive " + entry.getFileName()
+            + ". Restore the file or refresh the project model and Preview classpath.");
+      }
+    }
     entries.add(project.resolve("build/classes/java/main"));
     entries.add(project.resolve("build/resources/main"));
     entries.add(project.resolve("target/classes"));
