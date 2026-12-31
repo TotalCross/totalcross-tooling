@@ -86,10 +86,8 @@ public final class ToolingCli {
     if (mainClass == null || mainClass.isBlank()) mainClass = discoverMainClass(project);
     String explicitClasspath = option(args, "--classpath", null);
     if ((explicitClasspath == null || explicitClasspath.isBlank()) && model != null) explicitClasspath = modelClasspath(model);
-    String classpath = applicationClasspath(project, explicitClasspath, configuration.classpath());
-    var sdk = SdkInspector.select(java.util.Arrays.stream(classpath.split(Pattern.quote(File.pathSeparator)))
-        .map(Path::of).toList(), model == null ? null : model.sdkVersion());
-    SdkInspector.validatePreview(sdk);
+    List<Path> classpath = applicationClasspath(project, explicitClasspath, configuration.classpath());
+    var sdk = selectSdk(classpath, model == null ? null : model.sdkVersion());
     System.err.println("TotalCross SDK " + sdk.version() + " from application classpath");
     boolean once = has(args, "--once");
     Path frameFile = optionPath(args, "--frame-file", null);
@@ -237,9 +235,12 @@ public final class ToolingCli {
     return window;
   }
 
-  private static ProcessWorkerCandidate candidate(List<String> worker, String classpath, String mainClass, String... args)
+  private static ProcessWorkerCandidate candidate(List<String> worker, List<Path> classpath, String mainClass, String... args)
       throws IOException {
-    return new ProcessWorkerCandidate(worker, classpath, mainClass, args);
+    // The classpath can outlive the initial inspection across worker reloads.
+    requireArchives(classpath);
+    String paths = String.join(File.pathSeparator, classpath.stream().map(Path::toString).toList());
+    return new ProcessWorkerCandidate(worker, paths, mainClass, args);
   }
 
   private static Path optionPath(String[] args, String name) { return optionPath(args, name, Path.of(".")); }
@@ -275,7 +276,7 @@ public final class ToolingCli {
     throw new IOException("Cannot discover MainWindow.class; pass --main <class>");
   }
 
-  private static String applicationClasspath(Path project, String explicit, List<Path> configured) throws IOException {
+  static List<Path> applicationClasspath(Path project, String explicit, List<Path> configured) throws IOException {
     List<Path> entries = new ArrayList<>();
     if (explicit != null && !explicit.isBlank()) {
       for (String value : explicit.split(java.util.regex.Pattern.quote(File.pathSeparator))) {
@@ -283,16 +284,6 @@ public final class ToolingCli {
       }
     }
     entries.addAll(configured);
-    // Optional build output directories can be absent. A missing dependency
-    // archive could be the selected SDK, even when it has a custom filename.
-    // Never silently replace it with another entry from the model or config.
-    for (Path entry : entries) {
-      String name = entry.toString().toLowerCase(java.util.Locale.ROOT);
-      if ((name.endsWith(".jar") || name.endsWith(".zip")) && !Files.isRegularFile(entry)) {
-        throw new IOException("Missing classpath archive " + entry.getFileName()
-            + ". Restore the file or refresh the project model and Preview classpath.");
-      }
-    }
     entries.add(project.resolve("build/classes/java/main"));
     entries.add(project.resolve("build/resources/main"));
     entries.add(project.resolve("target/classes"));
@@ -301,8 +292,38 @@ public final class ToolingCli {
         paths.filter(Files::isRegularFile).filter(path -> path.toString().endsWith(".jar")).forEach(entries::add);
       }
     }
-    return entries.stream().filter(Files::exists).map(path -> path.toAbsolutePath().normalize().toString())
-        .distinct().reduce((left, right) -> left + File.pathSeparator + right).orElseThrow();
+    // A missing archive may be the selected SDK, regardless of its filename.
+    // Keep it in the snapshot even if it disappears during discovery.
+    return entries.stream().filter(path -> archive(path) || Files.exists(path))
+        .map(path -> path.toAbsolutePath().normalize()).distinct().toList();
+  }
+
+  private static boolean archive(Path path) {
+    String name = path.toString().toLowerCase(java.util.Locale.ROOT);
+    return name.endsWith(".jar") || name.endsWith(".zip");
+  }
+
+  private static void requireArchives(List<Path> classpath) throws IOException {
+    for (Path entry : classpath) {
+      if (archive(entry) && !Files.isRegularFile(entry)) {
+        throw new IOException("Missing classpath archive " + entry
+            + ". Restore the file or refresh the project model and Preview classpath.");
+      }
+    }
+  }
+
+  static SdkInspector.Selection selectSdk(List<Path> classpath, String versionHint) throws IOException {
+    requireArchives(classpath);
+    try {
+      var sdk = SdkInspector.select(classpath, versionHint);
+      SdkInspector.validatePreview(sdk);
+      requireArchives(classpath);
+      return sdk;
+    } catch (IOException | IllegalArgumentException failure) {
+      // If a file vanished while the inspector was opening it, report its full path.
+      requireArchives(classpath);
+      throw failure;
+    }
   }
 
   static ProjectModel readProjectModel(Path file) throws IOException {

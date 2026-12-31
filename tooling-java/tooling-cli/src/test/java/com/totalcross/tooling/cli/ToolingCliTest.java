@@ -5,11 +5,12 @@ package com.totalcross.tooling.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.totalcross.tooling.build.*;
 import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,10 +19,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class ToolingCliTest {
   @Test
-  void missingSelectedJarCannotFallThroughToAnotherEntry(@org.junit.jupiter.api.io.TempDir Path root)
+  void missingSelectedJarCannotFallThroughToAnotherEntry(@TempDir Path root)
       throws Exception {
     Path removed = root.resolve("SDK São Luís.JAR");
     Path remaining = root.resolve("available.jar");
@@ -47,14 +49,43 @@ class ToolingCliTest {
     var args = new java.util.ArrayList<>(List.of(mode, "--project", root.toString(), "--main",
         "demo.App", "--once", "--offline"));
     if (cp != null) args.addAll(List.of("--classpath", cp));
-    IOException error = org.junit.jupiter.api.Assertions.assertThrows(IOException.class,
+    IOException error = assertThrows(IOException.class,
         () -> ToolingCli.main(args.toArray(String[]::new)));
-    assertTrue(error.getMessage().contains("SDK São Luís.JAR"), error.getMessage());
+    assertTrue(error.getMessage().contains(root.resolve("SDK São Luís.JAR").toString()), error.getMessage());
   }
 
   @Test
-  void absentOutputDirectoriesAreOptional(@org.junit.jupiter.api.io.TempDir Path root) {
-    IOException error = org.junit.jupiter.api.Assertions.assertThrows(IOException.class,
+  void removalBetweenDiscoveryAndInspectionKeepsTheSelectedPath(@TempDir Path root) throws Exception {
+    Path chosen = Files.createFile(Files.createDirectories(root.resolve("local SDK")).resolve("custom.jar"));
+    Path other = Files.createFile(Files.createDirectories(root.resolve("lib")).resolve("other.jar"));
+    var paths = ToolingCli.applicationClasspath(root, null, List.of(chosen));
+    assertTrue(paths.contains(other));
+    Files.delete(chosen);
+    assertEquals(paths, ToolingCli.applicationClasspath(root, null, List.of(chosen)));
+    IOException error = assertThrows(IOException.class, () -> ToolingCli.selectSdk(paths, null));
+    assertTrue(error.getMessage().contains(chosen.toString()), error.getMessage());
+  }
+
+  @Test
+  void savedModelRequiresItsArchivesForPreviewAndRun(@TempDir Path root) throws Exception {
+    Path missing = root.resolve("custom SDK.jar");
+    ProjectModel model = new ProjectModel(BuildTool.MAVEN, root, List.of(), List.of(),
+        List.of(new ResourceRoot(root.resolve("resources"))), new ClassOutput(root.resolve("classes")),
+        new ClassOutput(root.resolve("test-classes")), new DependencyClasspath(List.of(missing)),
+        "sample.MainWindow", "7.3.0", "", "catalog:java-17", new JavaCompatibilityPolicy(17, 17, 17),
+        new RetrolambdaPlan(false, "modern"), List.of(), List.of(), List.of(),
+        new PreviewSessionDescriptor(1, BuildTool.MAVEN, root, root.resolve("session.json"), "sample.MainWindow", "7.3.0"));
+    Path saved = Files.writeString(root.resolve("model.json"), new ProjectModelCodec().toJson(model));
+    for (String mode : List.of("preview", "run")) {
+      IOException error = assertThrows(IOException.class, () -> ToolingCli.main(
+          new String[] {mode, "--model", saved.toString(), "--offline", "--once"}));
+      assertTrue(error.getMessage().contains(missing.toString()), error.getMessage());
+    }
+  }
+
+  @Test
+  void absentOutputDirectoriesAreOptional(@TempDir Path root) {
+    IOException error = assertThrows(IOException.class,
         () -> ToolingCli.main(new String[] {"preview", "--project", root.toString(), "--main", "demo.App",
             "--classpath", root.resolve("empty-output").toString() + java.io.File.pathSeparator + root,
             "--once", "--offline"}));
