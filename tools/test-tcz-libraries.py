@@ -5,6 +5,7 @@
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -13,7 +14,10 @@ from xml.sax.saxutils import escape
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SDK_SHA = "c742dfb2093c57a99ca3adc126077883d98b71809acdad4e7f920c2a0fa08bc6"
+SDK_SHA = {
+    "7.3.1": "ebda1853b99d9fd9a240d35af4189f8f032f2a870b8496be4c4d9e4c8cee8241",
+    "7.3.0": "c742dfb2093c57a99ca3adc126077883d98b71809acdad4e7f920c2a0fa08bc6",
+}
 APP = """package demo;
 public class App extends totalcross.ui.MainWindow {
     public void initUI() {}
@@ -30,9 +34,15 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def project(root, tool, stage, sdk, library=False, dependency="", platforms=("linux-arm",)):
+def project(root, tool, stage, sdk, sdk_version, library=False, dependency="", platforms=("linux-arm",)):
     name = "SampleLib" if library else "App"
-    version = subprocess.check_output([os.sys.executable, ROOT / "tools/tooling-version.py"], text=True).strip()
+    manifest = stage.parent / "manifest.json"
+    if manifest.is_file():
+        components = json.loads(manifest.read_bytes())["components"]
+        version, = [key.split(":")[2] for key in components if key.startswith("com.totalcross:totalcross-gradle-plugin:")]
+        assert f"com.totalcross:totalcross-maven-plugin:{version}" in components
+    else:
+        version = subprocess.check_output([os.sys.executable, ROOT / "tools/tooling-version.py"], text=True).strip()
     if tool == "maven":
         config = "<totalcrossLib>true</totalcrossLib>" if library else (
             "<platforms>" + "".join(f"<platform>{p}</platform>" for p in platforms) + "</platforms>")
@@ -42,7 +52,7 @@ def project(root, tool, stage, sdk, library=False, dependency="", platforms=("li
   <groupId>demo</groupId><artifactId>{name}</artifactId><version>1</version>
   <pluginRepositories><pluginRepository><id>tc-review</id><url>{stage.as_uri()}</url></pluginRepository></pluginRepositories>
   <dependencies>
-    <dependency><groupId>com.totalcross</groupId><artifactId>totalcross-sdk</artifactId><version>7.3.0</version>{scope}</dependency>
+    <dependency><groupId>com.totalcross</groupId><artifactId>totalcross-sdk</artifactId><version>{sdk_version}</version>{scope}</dependency>
     {dependency}
   </dependencies>
   <build>
@@ -72,7 +82,7 @@ rootProject.name = '{name}'
 repositories {{ mavenCentral() }}
 tasks.withType(JavaCompile).configureEach {{ options.release = 8 }}
 dependencies {{
-    implementation 'com.totalcross:totalcross-sdk:7.3.0'
+    implementation 'com.totalcross:totalcross-sdk:{sdk_version}'
     {dependency}
 }}
 totalcross {{
@@ -85,9 +95,12 @@ totalcross {{
 def build(root, tool, label, m2):
     if tool == "gradle":
         wrapper = ROOT / "gradle-plugin" / ("gradlew.bat" if os.name == "nt" else "gradlew")
-        command = [wrapper, "--max-workers=2", "--console=plain", "totalcrossPackage"]
+        command = [wrapper, "--max-workers=2", "--console=plain", "--warning-mode=all", "totalcrossPackage"]
     else:
         command = ["mvn", "-B", "-ntp", "-Dmaven.repo.local=" + str(m2), "package"]
+    if os.environ.get("JAVA_HOME"):
+        prefix = "-P" if tool == "gradle" else "-D"
+        command.append(prefix + "totalcross.jdkPath=" + os.environ["JAVA_HOME"])
     log = root / (label + ".log")
     with log.open("wb") as out:
         code = subprocess.run(command, cwd=root, stdout=out, stderr=subprocess.STDOUT, timeout=300).returncode
@@ -110,12 +123,12 @@ def verify(output, name, data, targets=("linux_arm", "linux_arm64")):
             assert path.read_bytes() == data, path
 
 
-def exercise(work, stage, sdk, m2):
-    assert digest((sdk / "dist/totalcross-sdk.jar").read_bytes()) == SDK_SHA
+def exercise(work, stage, sdk, m2, sdk_version="7.3.0"):
+    assert digest((sdk / "dist/totalcross-sdk.jar").read_bytes()) == SDK_SHA[sdk_version]
     work.mkdir()
     for producer in ("maven", "gradle"):
         lib = work / producer
-        project(lib, producer, stage, sdk, library=True)
+        project(lib, producer, stage, sdk, sdk_version, library=True)
         write(lib / "src/main/java/demo/Value.java", "package demo; public class Value { public int value() { return 8; } }")
         jar = lib / ("target" if producer == "maven" else "build/libs") / "SampleLib.jar"
         name = "SampleLib.tcz"
@@ -138,12 +151,12 @@ def exercise(work, stage, sdk, m2):
             dep = ("<dependency><groupId>demo</groupId><artifactId>SampleLib</artifactId><version>1</version>"
                    "<scope>system</scope><systemPath>${project.basedir}/SampleLib.jar</systemPath></dependency>"
                    if consumer == "maven" else "implementation files('SampleLib.jar')")
-            project(app, consumer, stage, sdk, dependency=dep)
+            project(app, consumer, stage, sdk, sdk_version, dependency=dep)
             src = app / "src/main/java/demo/App.java"
             write(src, APP.replace("initUI() {}", "initUI() { new Value().value(); }"))
             output = build(app, consumer, "with-library", m2)
             verify(output, name, data)
-            project(app, consumer, stage, sdk)
+            project(app, consumer, stage, sdk, sdk_version)
             write(src, APP)
             verify(build(app, consumer, "without-library", m2), name, None)
             print(producer, consumer, "package and incremental removal passed", flush=True)
@@ -153,4 +166,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("work", "stage", "sdk", "m2"):
         parser.add_argument("--" + option, type=Path, required=True)
-    exercise(**{k: v.resolve() for k, v in vars(parser.parse_args()).items()})
+    parser.add_argument("--sdk-version", choices=SDK_SHA, default="7.3.0")
+    exercise(**{k: v.resolve() if isinstance(v, Path) else v for k, v in vars(parser.parse_args()).items()})
