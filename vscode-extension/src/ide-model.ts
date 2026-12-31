@@ -90,12 +90,15 @@ export async function resolveIdeModel(uri: vscode.Uri, configured: string[] = []
     }
 }
 
-export function watchModel(invalidate: () => void): vscode.Disposable {
+export function watchModel(folder: vscode.WorkspaceFolder, invalidate: () => void): vscode.Disposable {
     let disposed = false;
     const subscriptions: vscode.Disposable[] = [
-        vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('java')) invalidate(); }),
-        vscode.workspace.onDidSaveTextDocument(doc => { if (/(?:\.(?:gradle|gradle\.kts|xml|properties|classpath)|totalcross-preview\.json)$/.test(doc.fileName)) invalidate(); }),
-        vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('totalcross.livePreview')) invalidate(); })
+        vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('java', folder.uri)) invalidate(); }),
+        vscode.workspace.onDidSaveTextDocument(doc => {
+            if (/\.(?:gradle|gradle\.kts|xml|properties|classpath)$/.test(doc.fileName) &&
+                vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.toString() === folder.uri.toString()) invalidate();
+        }),
+        vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('totalcross.livePreview', folder.uri)) invalidate(); })
     ];
     const ext = vscode.extensions.getExtension<JavaApi>('redhat.java');
     if (ext) void (ext.isActive ? Promise.resolve(ext.exports) : ext.activate()).then((api: any) => {

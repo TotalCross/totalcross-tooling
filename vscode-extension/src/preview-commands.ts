@@ -7,7 +7,8 @@ import {IdeModel, resolveIdeModel, watchModel} from './ide-model';
 import {checkOutput, CompilationError, observeOutputs} from './output-observer';
 import {isJavaFile, isWorkspaceFile, sourceClassName} from './preview-editor';
 import {configurationClassPath, configPath, discoverMainWindowCandidates, readPreviewConfiguration,
-    writePreviewConfiguration} from './preview-config';
+    PreviewConfiguration, writePreviewConfiguration} from './preview-config';
+import {ConfigurationSnapshot, launcherArguments, readSnapshot, watchConfiguration} from './preview-config-watch';
 import {sdkChanged} from './preview-sdk';
 import {PreviewWorker} from './preview-worker';
 import {reservePreviewGroup} from './preview-group';
@@ -59,6 +60,16 @@ class Session {
     private building = false;
     private refreshModel = true;
     private mode = 'auto';
+    private configurationKey?: string;
+    private awaitingRefresh = false;
+    private readonly retiring = new Set<Promise<void>>();
+
+    private stopWorker(worker?: PreviewWorker): void {
+        if (!worker) return;
+        const done = worker.stop();
+        this.retiring.add(done);
+        void done.finally(() => this.retiring.delete(done));
+    }
 
     constructor(readonly folder: vscode.WorkspaceFolder, readonly panel: vscode.WebviewPanel,
                 private readonly jar: string, private readonly log: vscode.OutputChannel) {
@@ -78,7 +89,7 @@ class Session {
             if (!editor || !this.model?.sources.some(root => isWorkspaceFile(editor.document.fileName, root))) return;
             const target = component(editor.document);
             if (target && target !== this.target) void this.refresh(target);
-        }), watchModel(() => {
+        }), watchConfiguration(folder, snapshot => this.configurationChanged(snapshot)), watchModel(folder, () => {
             this.refreshModel = true;
             if (this.model || !this.running) void this.refresh();
         }));
@@ -90,23 +101,48 @@ class Session {
         this.view.note(text, problem);
     }
 
-    private async discover(): Promise<void> {
+    private retire(): void {
+        this.model = undefined;
+        this.currentModel = undefined;
+        this.refreshModel = true;
+        void this.candidate?.stop();
+        this.stopWorker(this.current);
+        this.current = undefined;
+    }
+
+    private configurationChanged(snapshot: ConfigurationSnapshot): void {
+        if (this.closed || snapshot.key === this.configurationKey) return;
+        this.configurationKey = snapshot.key;
+        this.retire();
+        this.queued = undefined;
+        this.awaitingRefresh = settings(this.folder.uri).get('compilationMode') === 'manual';
+        if ('error' in snapshot || this.awaitingRefresh) {
+            this.observer?.dispose();
+            this.view.begin(++this.revision, this.folder.uri.toString(), this.target);
+            this.note('error' in snapshot ? snapshot.error : 'Configuration changed. Use Refresh to apply it.', 'reload');
+        } else {
+            void this.refresh();
+        }
+    }
+
+    private async discover(config: PreviewConfiguration, id: number): Promise<void> {
         const root = this.folder.uri.fsPath;
-        const config = await readPreviewConfiguration(configPath(root));
         const editor = vscode.window.activeTextEditor?.document;
         const active = editor && isWorkspaceFile(editor.fileName, root) && isJavaFile(editor.fileName) ? editor : undefined;
         const candidates = !config.mainWindow || !active ? await discoverMainWindowCandidates(root) : [];
+        if (this.revision !== id) return;
         const preferred = candidates.filter(c => c.preferred);
         const main = config.mainWindow || candidates.find(c => c.className === component(active))?.className ||
             (preferred.length === 1 ? preferred[0] : candidates.length === 1 ? candidates[0] : undefined)?.className;
         if (!main) throw Error('Use TotalCross: Select Preview MainWindow or set mainWindow in totalcross-preview.json.');
         const source = active?.uri ?? vscode.Uri.file(candidates.find(c => c.className === main)?.file ?? root);
         const model = await resolveIdeModel(source, configurationClassPath(config, root));
-        if (this.closed) return;
+        if (this.revision !== id) return;
         if (!model.outputs.length) throw Error(model.reason || 'No Java output folder found.');
         if (model.sdk) this.log.appendLine('Using TotalCross SDK ' + model.sdk.version + ' from ' + model.sdk.file);
         this.mode = settings(this.folder.uri).get<string>('compilationMode', 'auto');
         this.model = model;
+        if (this.main && this.target === this.main) this.target = main;
         this.main = main;
         this.args = config.launcherArgs;
         // Java import can outlive the editor that requested the first frame.
@@ -119,10 +155,13 @@ class Session {
         this.observer?.dispose();
         if (this.mode !== 'manual') {
             this.observer = observeOutputs(model, replaceRuntime => {
+                if (!replaceRuntime && this.model !== model) return;
                 if (replaceRuntime) this.refreshModel = true;
                 if (!this.building) void this.refresh();
             },
-                (text, failure) => this.note(text, failure ? 'compilation' : undefined), () => this.target, () => {
+                (text, failure) => { if (this.model === model) this.note(text, failure ? 'compilation' : undefined); },
+                () => this.target, () => {
+                    if (this.model !== model) return;
                     this.view.begin(++this.revision, this.folder.uri.toString(), this.target);
                     this.note('Waiting for compiled output…');
                 });
@@ -132,28 +171,43 @@ class Session {
 
     refresh(target?: string, reset = false, manual = false): Promise<void> {
         if (this.closed) return Promise.resolve();
+        if (this.awaitingRefresh && !manual && !reset &&
+            settings(this.folder.uri).get('compilationMode') === 'manual') return Promise.resolve();
+        this.awaitingRefresh = false;
         if (target) this.target = target;
         if (reset || (manual && this.mode === 'manual')) this.refreshModel = true;
         const id = ++this.revision;
         this.view.begin(id, this.folder.uri.toString(), this.target, manual);
         this.queued = async () => {
             try {
-                const replace = this.refreshModel || !this.model ||
-                    (this.model.sdk && await sdkChanged(this.model.sdk));
-                if (this.revision !== id) return;
-                if (replace) {
-                    this.refreshModel = false;
-                    try {
-                        await this.discover();
-                    } catch (e) {
-                        // Keep watchers for repair, but retire the rejected runtime even on a configuration parse error.
-                        this.refreshModel = true;
-                        const previous = this.current;
-                        this.current = undefined;
-                        this.currentModel = undefined;
-                        await previous?.stop();
-                        throw e;
+                let replace = this.refreshModel || !this.model;
+                try {
+                    // Explicit Refresh must work even if the file event was missed.
+                    if (!replace && this.model?.sdk) replace = await sdkChanged(this.model.sdk);
+                    if (id !== this.revision) return;
+                    if (manual || replace) {
+                        const snapshot = await readSnapshot(this.folder.uri.fsPath);
+                        if (id !== this.revision) return;
+                        if (snapshot.key !== this.configurationKey) {
+                            this.retire();
+                            replace = true;
+                        }
+                        this.configurationKey = snapshot.key;
+                        if ('error' in snapshot) throw Error(snapshot.error);
+                        if (replace) {
+                            this.refreshModel = true;
+                            await this.discover(snapshot.config, id);
+                            if (id !== this.revision) return;
+                            this.refreshModel = false;
+                        }
                     }
+                } catch (e) {
+                    if (id !== this.revision) return;
+                    // Keep archive notifications for a missing SDK that is later restored.
+                    this.retire();
+                    // A JAR can be repaired before the same JSON is saved again.
+                    this.configurationKey = undefined;
+                    throw e;
                 }
                 const model = this.model, name = this.target;
                 if (!model || this.revision !== id) return;
@@ -164,7 +218,7 @@ class Session {
                 if (!replace && this.currentModel === model && this.current?.alive && name !== this.main) {
                     try { await this.current.show(name, id); return; }
                     catch (e) {
-                        if (!message(e).includes('MAIN_WINDOW:')) throw e;
+                        if (id !== this.revision || !message(e).includes('MAIN_WINDOW:')) throw e;
                         this.main = name;
                     }
                 }
@@ -208,11 +262,8 @@ class Session {
             }
         }, detail => this.log.appendLine(detail));
         const profile = device(this.folder.uri);
-        const args = [...this.args];
         const size = profile[0] + 'x' + profile[1] + 'x32';
-        const screen = args.findIndex(arg => arg.toLowerCase() === '/scr');
-        if (screen < 0) args.push('/scr', size);
-        else args[screen + 1] = size;
+        const args = launcherArguments(this.args, size);
         const physicalPixels = Math.ceil(profile[0] * profile[2]) * Math.ceil(profile[1] * profile[2]);
         if (!Number.isSafeInteger(physicalPixels) || physicalPixels <= 0 || physicalPixels > (32 * 1024 * 1024 - 24) / 4) {
             this.candidate = undefined;
@@ -227,7 +278,7 @@ class Session {
             const old = this.current;
             this.current = candidate;
             this.currentModel = model;
-            void old?.stop();
+            this.stopWorker(old);
         } finally {
             if (candidate !== this.current) await candidate.stop();
             if (this.candidate === candidate) this.candidate = undefined;
@@ -242,7 +293,7 @@ class Session {
         try {
             const result = await vscode.commands.executeCommand<number>('java.project.build', this.folder.uri, true);
             if (result !== 1) throw Error('Java build failed or was cancelled. Check Problems and build again.');
-            await this.refresh();
+            if (request === this.revision) await this.refresh(undefined, false, true);
         } catch (e) { if (request === this.revision) {
             this.view.begin(++this.revision, this.folder.uri.toString(), this.target);
             this.note(message(e), 'compilation');
@@ -257,7 +308,7 @@ class Session {
         this.observer?.dispose();
         this.listeners.forEach(d => d.dispose());
         this.view.dispose();
-        await Promise.all([this.current?.stop(), this.candidate?.stop()]);
+        await Promise.all([this.current?.stop(), this.candidate?.stop(), ...this.retiring]);
     }
 }
 
