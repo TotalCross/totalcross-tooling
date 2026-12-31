@@ -143,6 +143,13 @@ public abstract class TotalCrossPackageTask extends org.gradle.api.DefaultTask {
         String deployName = library ? libraryName(applicationName) : applicationName;
         Path stagedJar = output.resolve(deployName + ".jar");
         Files.copy(getApplicationJar().get().getAsFile().toPath(), stagedJar, StandardCopyOption.REPLACE_EXISTING);
+        // An up-to-date jar task may leave our last attachment in the producer
+        // JAR. Strip only that entry from the converter's private input.
+        if (library) {
+            try (FileSystem archive = FileSystems.newFileSystem(stagedJar, Map.of())) {
+                Files.deleteIfExists(archive.getPath("/" + deployName + ".tcz"));
+            }
+        }
         if (useRetrolambda) {
             getLogger().lifecycle("Lowering Java 8 application bytecode to Java 7 with Retrolambda 2.5.7 and JDK 11 for TotalCross SDK {}", sdkVersion);
             lowerWithRetrolambda(stagedJar, output, java);

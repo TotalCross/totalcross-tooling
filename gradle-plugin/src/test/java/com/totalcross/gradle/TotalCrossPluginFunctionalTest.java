@@ -84,7 +84,15 @@ class TotalCrossPluginFunctionalTest {
         assertTrue(Files.isRegularFile(output.resolve("DemoLib.tcz")));
         assertFalse(Files.readString(output.resolve("deploy.args")).contains("linux"));
         assertLibrary(applicationJar, output.resolve("DemoLib.tcz"));
+        // Model a cached producer JAR independently of Gradle's task history.
+        Path previous = Files.createDirectories(projectDirectory.resolve("src/main/resources"));
+        Files.writeString(previous.resolve("DemoLib.tcz"), "old attachment");
+        Files.writeString(previous.resolve("preserved.tcz"), "other resource");
         runPackage();
+        try (var staged = new ZipFile(output.resolve("DemoLib.jar").toFile())) {
+            assertTrue(staged.getEntry("DemoLib.tcz") == null);
+            assertTrue(staged.getEntry("preserved.tcz") != null);
+        }
         assertLibrary(applicationJar, output.resolve("DemoLib.tcz"));
     }
 

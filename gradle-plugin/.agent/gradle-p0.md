@@ -106,3 +106,7 @@ Reproduce the model task failure. Trace the access back to Project, capture prop
 ### Claims Requiring Human Review
 
 Review any broader claims about future Gradle versions, native compatibility between development builds or publication readiness before external use.
+
+## Incremental packaging follow-up
+
+The real 7.3.1 Maven-to-Gradle matrix exposed a repeated Gradle producer input of 868 bytes versus 418 on the first conversion. The copied JAR contained the TCZ attached by the previous invocation when jar was up-to-date. Strip only the producer's TCZ in the private copy before conversion. The functional regression injects the previous attachment and a second resource and verifies the second resource survives. The focused TestKit case passed. The Portal metadata validator also used the project in two execution-time expressions. Capturing the declaration data during task configuration passed the two-run cache test.
