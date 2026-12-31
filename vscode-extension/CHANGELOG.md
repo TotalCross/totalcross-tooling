@@ -10,7 +10,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-### Upcoming changes
+### 1.0.0
+
+- Check explicit classpath entries and stop the previous worker when
+  configuration fails. Reject duplicate keys in totalcross-preview.json.
+- Accept an optional UTF-8 BOM and require a JSON object.
 
 #### Tooling 3.0.0 integration
 

@@ -19,6 +19,7 @@ if (entries.size !== names.length) {
     throw new Error('Duplicate VSIX entry.');
 }
 const required = [
+    'extension.vsixmanifest',
     'extension/package.json',
     'extension/out/extension.js',
     'extension/out/PreviewSdkProbe.class',
@@ -58,6 +59,23 @@ const missing = required.filter((entry) => !entries.has(entry));
 const unexpected = Array.from(entries).filter((entry) => forbidden.some((pattern) => pattern.test(entry)));
 if (missing.length || unexpected.length) {
     throw new Error(`Invalid VSIX contents: missing=${missing.join(',') || 'none'} unexpected=${unexpected.join(',') || 'none'}`);
+}
+// Stable archives must omit the Marketplace flag, even with Value="false".
+const text = entry => execFileSync('unzip', ['-p', archive, entry], {encoding: 'utf8'});
+const pkg = JSON.parse(text('extension/package.json'));
+const manifest = require('xml-js').xml2js(text('extension.vsixmanifest'), {compact: true});
+const metadata = manifest.PackageManifest.Metadata;
+const identity = metadata.Identity._attributes;
+const expectedPackage = require('../package.json');
+for (const [field, attribute] of [['publisher', 'Publisher'], ['name', 'Id'], ['version', 'Version']]) {
+    if (pkg[field] !== expectedPackage[field] || identity[attribute] !== pkg[field]) {
+        throw new Error('Inconsistent VSIX identity: ' + field);
+    }
+}
+const properties = [].concat(metadata.Properties.Property || []);
+if (pkg.preview || pkg.__metadata?.isPreReleaseVersion ||
+    properties.some(property => property._attributes?.Id?.toLowerCase() === 'microsoft.visualstudio.code.prerelease')) {
+    throw new Error('A stable VSIX must not contain pre-release metadata.');
 }
 const read = name => execFileSync('unzip', ['-p', archive, 'extension/companion/' + name],
     {maxBuffer: 64 * 1024 * 1024});

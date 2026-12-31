@@ -11,11 +11,12 @@ applications and transfer Linux ARM builds to a device over SSH.
 Development takes place in the
 [TotalCross tooling repository](https://github.com/TotalCross/totalcross-tooling).
 
-## Install a local pre-release
+## Install from a local VSIX
 
 Use a separate VS Code profile and choose **Extensions: Install from VSIX**.
-Select the supplied VSIX after verifying its SHA-256. Local preview builds
-share the same version, so keep one build per review profile. Open a project
+Select the supplied VSIX after verifying its SHA-256. Keep one build per
+review profile. To update a local installation, install the verified new
+VSIX in that profile and reload the window when prompted. Open a project
 you have reviewed and trust. In Restricted Mode the commands may be absent.
 Install **Language Support for Java by Red Hat** for Live Preview, select
 Standard mode and wait for Java project import to finish. Configure JDK 17
@@ -76,7 +77,10 @@ unknown fields are preserved when the extension edits the file:
 
 The generated `project-model.json` remains authoritative for class output,
 resources, and dependencies. `classpath` adds project-relative or absolute
-entries. Older `classOutputPaths`, `resourcePaths`, and `dependencyPaths` are
+entries. The reader also accepts `additionalClasspath`. Supply a JSON object
+with unique keys, optionally preceded by one UTF-8 BOM. Use strings for
+all path entries and launcher arguments. Restore missing JARs before
+refreshing Preview. Older `classOutputPaths`, `resourcePaths`, and `dependencyPaths` are
 read as compatibility additions; HTTP-only fields are ignored. Configure
 `totalcross.livePreview.jvmArgs` for extra JVM options. Preview always adds
 headless mode, and on macOS also adds `-Dapple.awt.UIElement=true`.
@@ -149,6 +153,30 @@ To use another available version, set
 `totalcross.gradlePluginVersion` to that published version before creating or
 converting the project. Generated projects never add Maven Local implicitly.
 
+## Offline packaging
+
+Use JDK 17 and cache all dependencies and the SDK before going offline.
+If the managed JDK cache is empty, pass the local JDK path explicitly.
+Setting `JAVA_HOME` alone does not select the JDK for packaging.
+
+```sh
+mvn -o -Dtotalcross.jdkPath="$JAVA_HOME" package
+gradle --offline -Ptotalcross.jdkPath="$JAVA_HOME" totalcrossPackage
+```
+
+When using KnowCodeXML 2.0.0, declare the SDK directly in the application.
+For example, use the Maven dependency below or the equivalent Gradle
+declaration. Keep exactly one compatible SDK version on the runtime
+classpath. The library does not choose the application SDK.
+
+    <dependency>
+      <groupId>com.totalcross</groupId>
+      <artifactId>totalcross-sdk</artifactId>
+      <version>7.3.0</version>
+    </dependency>
+
+    implementation 'com.totalcross:totalcross-sdk:7.3.0'
+
 ## Development
 
 From the repository root, run:
@@ -182,9 +210,9 @@ otherwise.
 Historical TotalCross source files retain their MIT notices and licensing.
 See [NOTICE](NOTICE) for attribution and provenance details.
 
-## Pre-release compatibility
+## SDK compatibility
 
-This 0.1.0 prerelease ships tooling-cli 3.0.0. Its generated Gradle
+Version 1.0.0 ships tooling-cli 3.0.0. Its generated Gradle
 projects use the coordinated 3.0.0 plugin. Install Red Hat Java
 in Standard mode for integrated preview.
 

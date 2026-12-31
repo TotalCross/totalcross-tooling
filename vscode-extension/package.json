@@ -2,7 +2,7 @@
 	"name": "vscode-totalcross",
 	"displayName": "TotalCross Extension",
 	"description": "This is TotalCross plugin extension for vs code. ",
-	"version": "0.1.0",
+	"version": "1.0.0",
 	"publisher": "TotalCross",
 	"icon": "icon.png",
 	"engines": {
@@ -225,7 +225,7 @@
 		"vscode:prepublish": "npm run compile",
 		"compile": "tsc -p ./ && javac --release 17 -encoding UTF-8 -proc:none -d out src/preview/PreviewSdkProbe.java",
 		"package:vsix": "npm run compile && node tools/package-vsix.js totalcross-preview.vsix",
-		"verify:vsix": "npm run package:vsix && node tools/verify-vsix.js totalcross-preview.vsix",
+		"verify:vsix": "npm run package:vsix && node tools/verify-vsix.js totalcross-preview.vsix && python3 -m unittest tests.test_stable_vsix",
 		"watch": "tsc -watch -p ./",
 		"validate:governance": "python3 tools/check-repository-governance.py",
 		"test:governance": "python3 -m unittest tests.test_repository_governance",
