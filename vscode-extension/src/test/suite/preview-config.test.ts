@@ -27,6 +27,17 @@ suite('Preview configuration', () => {
         assert.deepStrictEqual(parsePreviewConfiguration(JSON.stringify(input)).classpath, [text]);
     });
 
+    test('matches tooling-core for launcher types, Unicode and nested values', () => {
+        assert.throws(() => parsePreviewConfiguration('{"mainWindow":42}'), /mainWindow/);
+        assert.throws(() => parsePreviewConfiguration('{"launcherArgs":["x",1]}'), /launcherArgs/);
+        assert.throws(() => parsePreviewConfiguration(String.raw`{"classpath":["\ud800.jar"]}`), /unpaired/);
+        assert.deepStrictEqual(parsePreviewConfiguration('{"label":"}","classpath":["🚀.jar"]}').classpath, ['🚀.jar']);
+        const nested = (n: number) => '{"x":' + '['.repeat(n) + '0' + ']'.repeat(n) + '}';
+        assert.doesNotThrow(() => parsePreviewConfiguration(nested(127)));
+        assert.throws(() => parsePreviewConfiguration(nested(128)), /too deeply nested/);
+        assert.throws(() => parsePreviewConfiguration('\uFEFF\uFEFF{}'));
+    });
+
     test('preserves unknown fields while normalizing canonical values', () => {
         const configuration = normalizeConfiguration({futureSetting: true, mainWindow: 'demo.App', launcherArgs: ['width', 360], classpath: ['lib']});
         assert.strictEqual(configuration.futureSetting, true);

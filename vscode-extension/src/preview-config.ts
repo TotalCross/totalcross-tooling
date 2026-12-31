@@ -19,7 +19,9 @@ export function configPath(root: string): string { return path.join(root, 'total
 
 export async function readPreviewConfiguration(file: string): Promise<PreviewConfiguration> {
     try {
-        return parsePreviewConfiguration(await fs.readFile(file, 'utf8'));
+        // Keep the BOM for the parser so a second BOM is never stripped.
+        const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
+        return parsePreviewConfiguration(decoder.decode(await fs.readFile(file)));
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
         return {...DEFAULT_CONFIGURATION};
@@ -35,7 +37,14 @@ export function parsePreviewConfiguration(text: string): PreviewConfiguration {
         throw Error('Invalid totalcross-preview.json: expected a JSON object.');
     }
     const scopes: Set<string>[] = [];
+    let depth = 0;
     for (let i = 0; i < source.length; i++) {
+        // tooling-core Json.next checks the depth of each value, including scalars.
+        if (depth > 128 && !/[\s\]}]/.test(source[i])) {
+            throw Error('Invalid totalcross-preview.json: too deeply nested.');
+        }
+        if (source[i] === '{' || source[i] === '[') depth++;
+        if (source[i] === '}' || source[i] === ']') depth--;
         if (source[i] === '{') scopes.push(new Set<string>());
         if (source[i] === '}') scopes.pop();
         if (source[i] !== '"') continue;
@@ -44,15 +53,26 @@ export function parsePreviewConfiguration(text: string): PreviewConfiguration {
         while (++i < source.length && source[i] !== '"') {
             if (source[i] === '\\') i++;
         }
+        const token: string = JSON.parse(source.slice(start, i + 1));
+        if (/[\uD800-\uDFFF]/u.test(token)) {
+            throw Error('Invalid totalcross-preview.json: unpaired surrogate in JSON string.');
+        }
         let next = i + 1;
         while (next < source.length && /\s/.test(source[next])) next++;
         if (source[next] !== ':') continue;
-        const name: string = JSON.parse(source.slice(start, i + 1));
         const members = scopes[scopes.length - 1];
-        if (members.has(name)) throw Error('Invalid totalcross-preview.json: duplicate object key.');
-        members.add(name);
+        if (members.has(token)) throw Error('Invalid totalcross-preview.json: duplicate object key.');
+        members.add(token);
     }
-    return normalizeConfiguration(parsed as Record<string, unknown>);
+    const fields = parsed as Record<string, unknown>;
+    if ('mainWindow' in fields && typeof fields.mainWindow !== 'string') {
+        throw Error('Invalid totalcross-preview.json: mainWindow must be a string.');
+    }
+    const args = fields.launcherArgs;
+    if ('launcherArgs' in fields && (!Array.isArray(args) || !args.every(arg => typeof arg === 'string'))) {
+        throw Error('Invalid totalcross-preview.json: launcherArgs must be an array of strings.');
+    }
+    return normalizeConfiguration(fields);
 }
 
 export function normalizeConfiguration(value: Record<string, unknown>): PreviewConfiguration {
