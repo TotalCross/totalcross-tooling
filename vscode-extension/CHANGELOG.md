@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 1.0.0
 
+- Follow external creation, replacement and deletion of the Live Preview
+  configuration. Refresh reads the current file in every compilation mode.
+
 - Check explicit classpath entries and stop the previous worker when
   configuration fails. Reject duplicate keys in totalcross-preview.json.
 - Accept an optional UTF-8 BOM and require a JSON object.

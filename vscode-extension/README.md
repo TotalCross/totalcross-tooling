@@ -66,6 +66,14 @@ Gradle Build Server or disabled autobuild leaves outputs unchanged, choose
 disable automatic refreshes. Preview leaves your importer, compiler and
 running builds under your control.
 
+An open preview follows changes to the project root's
+`totalcross-preview.json`, including external edits and atomic replacements.
+Removing it restores project defaults. A broken configuration disables the
+last image and stops the worker. Correct the file to resume in automatic
+or continuous mode. In manual mode, use **Refresh** after changing the
+configuration. **Refresh** also reads the file from disk if a file event
+was missed. Formatting alone leaves a running preview intact.
+
 The project-owned `totalcross-preview.json` contains the canonical fields below;
 unknown fields are preserved when the extension edits the file:
 
